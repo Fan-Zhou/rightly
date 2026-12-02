@@ -82,6 +82,20 @@ final class MenuResolutionEngineTests: XCTestCase {
         }
     }
 
+    func testSeededNewFileChoicesShowDistinctFilenames() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let config = try ConfigStore(directoryURL: directory, environment: TestSystemEnvironment()).load().config
+        let snapshot = MenuResolutionEngine.resolve(config: config, context: .init(containerURL: directory))
+        guard case let .group(_, _, choices) = try XCTUnwrap(snapshot.nodes.first) else {
+            return XCTFail("Expected a New File submenu")
+        }
+        XCTAssertEqual(choices, [
+            .action(title: .literal("Untitled.txt"), icon: .none, tag: 1),
+            .action(title: .literal("Untitled.md"), icon: .none, tag: 2),
+        ])
+    }
+
     func testNewFileVisibilityAndRoutingFollowEnabledTemplatesInOrder() throws {
         let context = SelectionContext(containerURL: containerURL)
         let icon = IconSpec.sfSymbol("doc.badge.plus")

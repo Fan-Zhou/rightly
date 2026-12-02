@@ -23,6 +23,11 @@ public struct MenuLayoutEditor {
         location(of: id).map { $0.path.count - 1 }
     }
 
+    public func exceedsSubmenuDepth(_ id: String, at destination: Destination) -> Bool {
+        guard let node = item(id), let placement = placement(for: destination) else { return false }
+        return !Self.fits(node, atDepth: placement.parent.count)
+    }
+
     @discardableResult
     public mutating func insert(_ node: MenuNode, at destination: Destination) -> Bool {
         guard item(node.id) == nil, let placement = placement(for: destination),
@@ -41,7 +46,8 @@ public struct MenuLayoutEditor {
     }
 
     public func canMoveAmongSiblings(_ id: String, down: Bool) -> Bool {
-        siblingDestination(for: id, down: down) != nil
+        guard let destination = siblingDestination(for: id, down: down) else { return false }
+        return !exceedsSubmenuDepth(id, at: destination)
     }
 
     @discardableResult
@@ -63,6 +69,10 @@ public struct MenuLayoutEditor {
         var changed = item.node
         change(&changed)
         guard changed.id == id, changed != item.node else { return false }
+        let depth = item.path.count - 1
+        var originalWithUpdatedProperties = item.node
+        originalWithUpdatedProperties.properties = changed.properties
+        guard changed == originalWithUpdatedProperties || Self.fits(changed, atDepth: depth) else { return false }
         Self.edit(&nodes, at: item.path.dropLast()) { $0[index] = changed }
         return true
     }
@@ -101,10 +111,14 @@ public struct MenuLayoutEditor {
     }
 
     private static func fits(_ node: MenuNode, atDepth depth: Int) -> Bool {
-        if case .group(_, let children) = node {
+        switch node {
+        case .group(_, let children):
             return depth < maximumSubmenuDepth && children.allSatisfy { fits($0, atDepth: depth + 1) }
+        case .action(_, .newFile):
+            return depth < maximumSubmenuDepth
+        default:
+            return depth <= maximumSubmenuDepth
         }
-        return depth <= maximumSubmenuDepth
     }
 
     private static func edit(_ nodes: inout [MenuNode], at parent: ArraySlice<Int>, _ change: (inout [MenuNode]) -> Void) {

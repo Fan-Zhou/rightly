@@ -94,7 +94,7 @@ struct MenuLayoutView: View {
             }
         }
         .background(Color(nsColor: .controlBackgroundColor))
-        .alert("Couldn’t save Menu Layout", isPresented: Binding(
+        .alert("Couldn’t update Menu Layout", isPresented: Binding(
             get: { saveError != nil }, set: { if !$0 { saveError = nil } }
         )) {
             Button("OK", role: .cancel) { saveError = nil }
@@ -242,6 +242,10 @@ struct MenuLayoutView: View {
                                   selectionContext: .init(targetKinds: [.background, .file], selectionCount: .single)),
                             definition: .newFile), at: destination)
             }
+            .disabled(depth >= MenuLayoutEditor.maximumSubmenuDepth)
+            if depth >= MenuLayoutEditor.maximumSubmenuDepth {
+                Text("Add New File one level up to leave room for its template submenu.")
+            }
             Button("Copy Path", systemImage: "link") {
                 add(.action(.init(localizationKey: "menu.copyPath", icon: .sfSymbol("link")),
                             definition: .copyPath()), at: destination)
@@ -301,8 +305,12 @@ struct MenuLayoutView: View {
     }
 
     private func dropItem(_ items: [MenuItemDrag], at destination: MenuLayoutEditor.Destination) -> Bool {
-        guard items.count == 1, let item = items.first, item.scope == dragScope,
-              save({ $0.move(item.id, to: destination) }) else { return false }
+        guard items.count == 1, let item = items.first, item.scope == dragScope else { return false }
+        if layout.exceedsSubmenuDepth(item.id, at: destination) {
+            saveError = String(localized: "Move the item higher in the Menu Layout to leave room for its submenus.")
+            return false
+        }
+        guard save({ $0.move(item.id, to: destination) }) else { return false }
         if case .inside(let parent) = destination { collapsedGroups.remove(parent) }
         select(item.id)
         return true

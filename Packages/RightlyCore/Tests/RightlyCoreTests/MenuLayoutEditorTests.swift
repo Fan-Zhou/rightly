@@ -2,6 +2,23 @@ import RightlyCore
 import XCTest
 
 final class MenuLayoutEditorTests: XCTestCase {
+    func testNewFilePlacementReservesSpaceForItsFutureTemplateSubmenu() {
+        let newFile = MenuNode.action(.init(id: "newFile", isEnabled: false), definition: .newFile)
+        let inner = MenuNode.group(.init(id: "inner"), children: [])
+        let outer = MenuNode.group(.init(id: "outer"), children: [inner])
+        var editor = MenuLayoutEditor([outer])
+
+        XCTAssertFalse(editor.insert(newFile, at: .inside("inner")))
+        XCTAssertTrue(editor.insert(newFile, at: .inside("outer")))
+        XCTAssertFalse(editor.move("newFile", to: .inside("inner")))
+        XCTAssertEqual(editor.depth(of: "newFile"), 1)
+
+        let group = MenuNode.group(.init(id: "group"), children: [newFile])
+        editor = MenuLayoutEditor([outer, group])
+        XCTAssertFalse(editor.move("group", to: .inside("outer")))
+        XCTAssertEqual(editor.nodes, [outer, group])
+    }
+
     func testMovingAGroupCannotNestItsDescendantBeyondTheSubmenuLimit() {
         let child = MenuNode.group(.init(id: "child"), children: [])
         let source = MenuNode.group(.init(id: "source"), children: [child])

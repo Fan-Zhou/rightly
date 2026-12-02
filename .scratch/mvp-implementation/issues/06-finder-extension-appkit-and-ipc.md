@@ -22,13 +22,14 @@ Research: [01-findersync-capabilities-and-limits.md](../../finder-context-menu/r
    - 订阅 `<AppGroupID>.configDidChange` Darwin Notification，收到通知后在后台队列重载配置并原子替换内存快照（损坏时沿用 `ConfigStore` 兜底，永不崩溃）。
 3. **毫秒级 `menu(for:)` 渲染与 `tag` 路由**
    - 仅响应 `.contextualMenuForItems` 与 `.contextualMenuForContainer`；对 `.contextualMenuForSidebar` 与 `.toolbarItemMenu` 直接返回 `nil`。
-   - 从 `FIFinderSyncController.default()` 读取当前 `targetedURL()` 与 `selectedItemURLs()`，构建纯内存 `SelectionContext`（通过 `URLResourceValues` 将 Package 归类为 `file`），调用 `MenuResolutionEngine.resolve(config:context:)`。
+   - 从 `FIFinderSyncController.default()` 读取当前 `targetedURL()` 与 `selectedItemURLs()`，根据 URL 的目录标记和预热的扩展名集合构建纯内存 `SelectionContext`，调用 `MenuResolutionEngine.resolve(config:context:)`。未知目录后缀在后台通过 `UTType` 查找，结果供后续菜单使用。识别限制见 [Spec](../../finder-context-menu/spec.md#2-findersync-scope-context-resolution--menu-pruning)。
    - 将解析结果构建为 `NSMenu`（零磁盘 I/O、零 XPC）：
      - 严格仅通过 `NSMenuItem.tag` 绑定点击动作映射表（不使用 `representedObject`、`view`、`attributedTitle`、`keyEquivalent`、`isAlternate` 等跨 XPC 丢失属性）。
      - 按 `IconSpec` 设置 SF Symbol、16×16 缓存的 `.app` 图标或无图标。
 4. **写/执行路径分流**
    - **零 IPC 剪贴板动作**：点击「复制路径」或「复制文件名」时，直接调用 `RightlyCore` 格式化逻辑并在进程内写入 `NSPasteboard.general`。
    - **XPC 动作派发**：点击「新建文件」、「在终端打开」、「用指定 App 打开」或任意 **Custom Action** 时，建立到 `<AppGroupID>.action-helper` 的 `NSXPCConnection` 异步派发 `ActionExecutionRequest`，收到回调或出错后及时 `invalidate()` 释放连接。
+   - **XPC 传输失败**：通过 `UNUserNotificationCenter` 按需请求权限并尝试发出系统通知。权限或通知投递失败时写入日志。仍需在正式签名应用中验证实际投递。
 
 ## Acceptance Criteria
 

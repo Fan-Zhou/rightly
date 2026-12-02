@@ -5,9 +5,12 @@ import UniformTypeIdentifiers
 /// Prepares everything that needs bundle, workspace, or type-database access before rendering.
 struct FinderMenuSnapshot {
     let config: RightlyConfig
-    let packageExtensions: Set<String>
+    private let packageExtensions: Set<String>
+    private var observedExtensions: [String: Bool] = [:]
+    private var observationOrder: [String] = []
     private let titles: [String: String]
     private let images: [IconKey: NSImage]
+    private static let maximumCachedExtensions = 128
 
     private enum IconKey: Hashable {
         case symbol(String)
@@ -25,7 +28,7 @@ struct FinderMenuSnapshot {
     init(config: RightlyConfig, bundle: Bundle = .main) {
         self.config = config
         var extensions = Self.systemPackageExtensions
-        var checkedExtensions = extensions
+        var ruleExtensions = Set<String>()
         var attemptedIcons = Set<IconKey>()
         var titles: [String: String] = [:]
         var images: [IconKey: NSImage] = [:]
@@ -38,24 +41,60 @@ struct FinderMenuSnapshot {
                 if let key = IconKey(node.icon), attemptedIcons.count < 128, attemptedIcons.insert(key).inserted {
                     images[key] = Self.prepareImage(key)
                 }
-                for fileExtension in node.selectionContext.fileExtensions {
-                    let name = (fileExtension.hasPrefix(".") ? String(fileExtension.dropFirst()) : fileExtension).lowercased()
-                    if !name.isEmpty, checkedExtensions.insert(name).inserted,
-                       UTType.types(tag: name, tagClass: .filenameExtension, conformingTo: .package)
-                        .contains(where: \.isDeclared) {
-                        extensions.insert(name)
-                    }
+                for fileExtension in node.selectionContext.fileExtensions
+                where ruleExtensions.count < Self.maximumCachedExtensions {
+                    let name = SelectionContextRule.normalizeFileExtension(fileExtension)
+                    if !name.isEmpty, !extensions.contains(name) { ruleExtensions.insert(name) }
                 }
-                if case let .group(_, children) = node, depth < 2 {
+                if case let .group(_, children) = node, depth < MenuLayoutEditor.maximumSubmenuDepth {
                     prepare(children, depth: depth + 1)
                 }
             }
         }
 
         prepare(config.menuLayout, depth: 0)
+        let classified = Self.classifyPackageExtensions(ruleExtensions)
+        extensions.formUnion(classified.keys.filter { classified[$0] == true })
         packageExtensions = extensions
         self.titles = titles
         self.images = images
+        recordPackageExtensions(classified.filter { !$0.value })
+    }
+
+    func isPackage(fileExtension: String) -> Bool {
+        let name = SelectionContextRule.normalizeFileExtension(fileExtension)
+        return packageExtensions.contains(name) || observedExtensions[name] == true
+    }
+
+    func unclassifiedPackageExtensions(in urls: [URL]) -> Set<String> {
+        // Only sample the first part of large selections. Everything here is lexical.
+        var candidates = Set<String>()
+        for url in urls.prefix(32) where url.isFileURL && url.hasDirectoryPath {
+            let name = SelectionContextRule.normalizeFileExtension(url.pathExtension)
+            if !name.isEmpty, !packageExtensions.contains(name), observedExtensions[name] == nil {
+                candidates.insert(name)
+            }
+        }
+        return candidates
+    }
+
+    /// The type database may require IPC. Call off the Finder menu callback.
+    static func classifyPackageExtensions(_ names: Set<String>) -> [String: Bool] {
+        Dictionary(uniqueKeysWithValues: names.map { name in
+            (name, UTType.types(tag: name, tagClass: .filenameExtension, conformingTo: .package)
+                .contains(where: \.isDeclared))
+        })
+    }
+
+    mutating func recordPackageExtensions(_ classified: [String: Bool]) {
+        for (name, isPackage) in classified {
+            if observedExtensions.updateValue(isPackage, forKey: name) == nil {
+                observationOrder.append(name)
+            }
+        }
+        let overflow = max(0, observationOrder.count - Self.maximumCachedExtensions)
+        for name in observationOrder.prefix(overflow) { observedExtensions.removeValue(forKey: name) }
+        observationOrder.removeFirst(overflow)
     }
 
     func title(_ title: ResolvedMenuTitle) -> String {
@@ -73,7 +112,7 @@ struct FinderMenuSnapshot {
                                     .osaScriptBundle, .spotlightImporter, .quickLookGenerator, .xpcService,
                                     .systemPreferencesPane]
         for type in systemTypes {
-            extensions.formUnion(type.tags[.filenameExtension, default: []].map { $0.lowercased() })
+            extensions.formUnion(type.tags[.filenameExtension, default: []].map(SelectionContextRule.normalizeFileExtension))
         }
         return extensions
     }()
@@ -85,11 +124,9 @@ struct FinderMenuSnapshot {
                 .withSymbolConfiguration(.init(pointSize: 13, weight: .regular)) else { return nil }
             return rasterize(image, isTemplate: true)
         case let .app(bundleIdentifier, lastKnownPath):
-            let workspace = NSWorkspace.shared
-            let path = workspace.urlForApplication(withBundleIdentifier: bundleIdentifier)?.path ?? lastKnownPath
-            guard let path, path.hasPrefix("/"), URL(fileURLWithPath: path, isDirectory: true).pathExtension == "app",
-                  FileManager.default.fileExists(atPath: path) else { return nil }
-            return rasterize(workspace.icon(forFile: path), isTemplate: false)
+            let app = AppReference(bundleIdentifier: bundleIdentifier, lastKnownPath: lastKnownPath)
+            guard let url = AppDiscoveryService().applicationURL(for: app) else { return nil }
+            return rasterize(NSWorkspace.shared.icon(forFile: url.path), isTemplate: false)
         }
     }
 

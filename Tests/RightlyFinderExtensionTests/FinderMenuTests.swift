@@ -103,6 +103,27 @@ final class FinderMenuTests: XCTestCase {
         }
     }
 
+    func testLearnedPackageTypeMatchesFileRulesWithoutAnExtensionRule() throws {
+        let directory = URL(fileURLWithPath: "/Work/Backup.SPARSEBUNDLE", isDirectory: true)
+        let renderer = FinderMenu()
+        var snapshot = FinderMenuSnapshot(config: .init(menuLayout: [
+            .action(.init(id: "files", selectionContext: .init(targetKinds: [.file])), definition: .copyPath()),
+            .action(.init(id: "folders", selectionContext: .init(targetKinds: [.folder])), definition: .copyPath()),
+        ]))
+
+        func renderedTitles(_ snapshot: FinderMenuSnapshot) -> [String]? {
+            renderer.build(.contextualMenuForItems, targetedURL: nil, selectedURLs: [directory],
+                           snapshot: snapshot, action: action)?.items.map(\.title)
+        }
+
+        XCTAssertEqual(renderedTitles(snapshot), ["folders"])
+        let candidates = snapshot.unclassifiedPackageExtensions(in: [directory])
+        XCTAssertEqual(candidates, ["sparsebundle"])
+        snapshot.recordPackageExtensions(FinderMenuSnapshot.classifyPackageExtensions(candidates))
+        XCTAssertEqual(renderedTitles(snapshot), ["files"])
+        XCTAssertTrue(snapshot.unclassifiedPackageExtensions(in: [directory]).isEmpty)
+    }
+
     func testFiftyNodeAppKitRendererP95IsUnderOneMillisecond() throws {
         let renderer = FinderMenu()
         let testBundle = Bundle(for: FinderMenuTests.self)

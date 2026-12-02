@@ -129,6 +129,22 @@
         }
       }
     },
+    "Add New File one level up to leave room for its template submenu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add New File one level up to leave room for its template submenu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在上一级添加“新建文件”，以便显示模板子菜单。"
+          }
+        }
+      }
+    },
     "Add a menu item to start building your Finder menu.": {
       "localizations": {
         "en": {
@@ -657,18 +673,18 @@
         }
       }
     },
-    "Couldn’t save Menu Layout": {
+    "Couldn’t update Menu Layout": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t save Menu Layout"
+            "value": "Couldn’t update Menu Layout"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法保存菜单布局"
+            "value": "无法更新菜单布局"
           }
         }
       }
@@ -1329,18 +1345,18 @@
         }
       }
     },
-    "Move New File up a level to show the template submenu.": {
+    "Move New File up a level to make room for its template submenu.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Move New File up a level to show the template submenu."
+            "value": "Move New File up a level to make room for its template submenu."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将“新建文件”移到上一级，才能显示模板子菜单。"
+            "value": "请将“新建文件”移到上一级，以便显示模板子菜单。"
           }
         }
       }
@@ -1373,6 +1389,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "上移"
+          }
+        }
+      }
+    },
+    "Move the item higher in the Menu Layout to leave room for its submenus.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move the item higher in the Menu Layout to leave room for its submenus."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请将该项目移到菜单布局中较浅的位置，以便显示其子菜单。"
           }
         }
       }

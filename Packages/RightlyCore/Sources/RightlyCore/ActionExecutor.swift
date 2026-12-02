@@ -62,9 +62,16 @@ public struct ActionExecutor {
             url.path.hasPrefix("/") && !url.path.utf8.contains(0)
     }
 
-    // Terminal-specific launch adapters can dispatch here while other apps always use NSWorkspace.
     private func openTerminal(_ app: AppReference, at directory: URL) async throws {
-        try await environment.open(urls: [directory], withApplicationAt: applicationURL(for: app))
+        let application = try applicationURL(for: app)
+        do {
+            try await environment.open(urls: [directory], withApplicationAt: application)
+        } catch {
+            guard app.bundleIdentifier == AppDiscoveryService.cmuxBundleIdentifier,
+                  Bundle(url: application)?.bundleIdentifier == app.bundleIdentifier else { throw error }
+            let cli = application.appendingPathComponent("Contents/Resources/bin/cmux", isDirectory: false)
+            try await environment.runCommand(at: cli, arguments: [directory.path])
+        }
     }
 
     private func applicationURL(for app: AppReference) throws -> URL {

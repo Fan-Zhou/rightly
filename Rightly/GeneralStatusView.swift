@@ -164,8 +164,7 @@ struct GeneralStatusView: View {
         case "dev.warp.Warp-Stable": return "Warp"
         case AppReference.terminal.bundleIdentifier: return "Terminal"
         default:
-            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleIdentifier)
-                ?? app.lastKnownPath.map { URL(fileURLWithPath: $0) }
+            let url = AppDiscoveryService().applicationURL(for: app)
             return url?.deletingPathExtension().lastPathComponent ?? app.bundleIdentifier
         }
     }

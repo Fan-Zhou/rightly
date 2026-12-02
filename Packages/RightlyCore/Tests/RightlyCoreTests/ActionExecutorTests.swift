@@ -191,6 +191,30 @@ final class ActionExecutorTests: XCTestCase {
         XCTAssertEqual(environment.notifications.last, missing.errorMessage)
     }
 
+    func testCmuxUsesBundledCLIWhenWorkspaceOpenFails() async throws {
+        let directory = URL(fileURLWithPath: "/tmp/a directory ' $(touch injected)", isDirectory: true)
+        let app = AppReference(bundleIdentifier: "com.cmuxterm.app", lastKnownPath: "/old/cmux.app")
+        let root = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let installed = root.appendingPathComponent("cmux.app", isDirectory: true)
+        let contents = installed.appendingPathComponent("Contents", isDirectory: true)
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        let plist = ["CFBundleIdentifier": app.bundleIdentifier, "CFBundlePackageType": "APPL"]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            .write(to: contents.appendingPathComponent("Info.plist"))
+        let environment = RecordingEnvironment()
+        environment.apps[app.bundleIdentifier] = installed
+        environment.openError = CocoaError(.fileReadUnknown)
+
+        let request = ActionExecutionRequest(action: .openInTerminal(app: app), containerURL: directory, selectedURLs: [])
+        let result = await ActionExecutor(environment: environment).execute(request)
+
+        XCTAssertTrue(result.success, result.errorMessage ?? "")
+        XCTAssertEqual(environment.opened.first?.urls, [directory])
+        XCTAssertEqual(environment.commands.first?.executable.path, installed.path + "/Contents/Resources/bin/cmux")
+        XCTAssertEqual(environment.commands.first?.arguments, [directory.path])
+    }
+
     func testShellReceivesLiteralArgumentsEnvironmentAndChildWorkingDirectory() async throws {
         let root = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -202,7 +226,7 @@ final class ActionExecutorTests: XCTestCase {
             printf 'cwd verified' > working-directory-probe
             printf '%s\n' "$RIGHTLY_DIR" "$RIGHTLY_COUNT" "$RIGHTLY_FIRST_PATH" "$RIGHTLY_PATHS"
             printf 'arg=%s\n' "$@"
-            printf '%s' "$PATH" >&2
+            printf '%s\n%s\n%s' "$PATH" "$HOME" "$LOGNAME" >&2
             """#
         let environment = RecordingEnvironment()
         let result = await ActionExecutor(environment: environment).execute(.init(
@@ -214,10 +238,24 @@ final class ActionExecutorTests: XCTestCase {
                                         + files.map { "arg=\($0.path)" }).joined(separator: "\n") + "\n")
         XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("working-directory-probe"), encoding: .utf8),
                        "cwd verified")
-        let localBin = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin").path
-        XCTAssertTrue(result.stderr.hasPrefix("/opt/homebrew/bin:/usr/local/bin:\(localBin):"))
+        let home = try XCTUnwrap(NSHomeDirectoryForUser(NSUserName()))
+        XCTAssertEqual(result.stderr,
+                       "/opt/homebrew/bin:/usr/local/bin:\(home)/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin\n\(home)\n\(NSUserName())")
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("injected").path))
         XCTAssertTrue(environment.notifications.isEmpty)
+    }
+
+    func testLoginToggleRunsZshAsANoninteractiveLoginShell() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let executor = ActionExecutor(environment: RecordingEnvironment())
+        let script = "[[ -o login ]] && print login; [[ -o interactive ]] || print noninteractive"
+        let login = await executor.execute(.init(action: .shellScript(script: script, useLoginShell: true),
+                                                 containerURL: directory, selectedURLs: []))
+        let standard = await executor.execute(.init(action: .shellScript(script: script),
+                                                    containerURL: directory, selectedURLs: []))
+        XCTAssertEqual(login.stdout, "login\nnoninteractive\n")
+        XCTAssertEqual(standard.stdout, "noninteractive\n")
     }
 
     func testAppleScriptReceivesLiteralArgumentsAndEnvironmentThroughWireRequest() async throws {
@@ -303,10 +341,18 @@ private final class RecordingEnvironment: SystemEnvironment {
     var selection: [URL] = []
     var apps: [String: URL] = [:]
     var opened: [(urls: [URL], app: URL)] = []
+    var openError: Error?
+    var commands: [(executable: URL, arguments: [String])] = []
     var notifications: [String] = []
 
     func urlForApplication(bundleIdentifier: String) -> URL? { apps[bundleIdentifier] }
-    func open(urls: [URL], withApplicationAt applicationURL: URL) async throws { opened.append((urls, applicationURL)) }
+    func open(urls: [URL], withApplicationAt applicationURL: URL) async throws {
+        opened.append((urls, applicationURL))
+        if let openError { throw openError }
+    }
+    func runCommand(at executable: URL, arguments: [String]) async throws {
+        commands.append((executable, arguments))
+    }
     func activateFileViewerSelecting(_ urls: [URL]) { selection = urls }
     func writeToPasteboard(_ text: String) { clipboard = text }
     func postNotification(title: String, body: String) { notifications.append(body) }

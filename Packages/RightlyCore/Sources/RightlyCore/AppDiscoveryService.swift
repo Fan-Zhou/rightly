@@ -1,8 +1,9 @@
 import Foundation
 
 public struct AppDiscoveryService {
+    static let cmuxBundleIdentifier = "com.cmuxterm.app"
     private static let terminalIdentifiers = [
-        "com.mitchellh.ghostty", "com.cmuxterm.app", "dev.warp.Warp-Stable", AppReference.terminal.bundleIdentifier,
+        "com.mitchellh.ghostty", cmuxBundleIdentifier, "dev.warp.Warp-Stable", AppReference.terminal.bundleIdentifier,
     ]
 
     private static let editorCandidates: [(key: String, bundleIdentifiers: [String])] = [

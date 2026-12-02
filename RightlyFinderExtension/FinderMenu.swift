@@ -17,7 +17,7 @@ final class FinderMenu {
         guard Self.supports(kind) else { return nil }
         invocations.removeAll(keepingCapacity: true)
         guard let context = selectionContext(kind, targetedURL: targetedURL, selectedURLs: selectedURLs,
-                                             packages: snapshot.packageExtensions) else { return nil }
+                                             snapshot: snapshot) else { return nil }
         let resolved = MenuResolutionEngine.resolve(config: snapshot.config, context: context)
         guard !resolved.nodes.isEmpty,
               resolved.invocationsByTag.count <= Int(Int32.max) - lastTag else { return nil }
@@ -56,7 +56,7 @@ final class FinderMenu {
     }
 
     private func selectionContext(
-        _ kind: FIMenuKind, targetedURL: URL?, selectedURLs: [URL], packages: Set<String>
+        _ kind: FIMenuKind, targetedURL: URL?, selectedURLs: [URL], snapshot: FinderMenuSnapshot
     ) -> SelectionContext? {
         let selected = selectedURLs.filter(\.isFileURL)
         let target = targetedURL.flatMap { $0.isFileURL ? $0 : nil }
@@ -78,7 +78,7 @@ final class FinderMenu {
             let fileExtension = url.pathExtension
             let isDirectory = url.hasDirectoryPath
             return SelectionContext.SelectedItem(url: url, isDirectory: isDirectory,
-                                                 isPackage: isDirectory && packages.contains(fileExtension.lowercased()),
+                                                 isPackage: isDirectory && snapshot.isPackage(fileExtension: fileExtension),
                                                  fileExtension: fileExtension)
         }
         return .init(containerURL: container, selectedItems: items)

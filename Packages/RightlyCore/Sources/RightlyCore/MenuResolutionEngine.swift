@@ -50,6 +50,7 @@ public enum MenuResolutionEngine {
     public static func resolve(config: RightlyConfig, context: SelectionContext) -> ResolvedMenuSnapshot {
         let maximumSubmenuDepth = MenuLayoutEditor.maximumSubmenuDepth
         let enabledTemplates = config.fileTemplates.filter(\.isEnabled)
+        lazy var templateTitles = FileTemplate.choiceTitles(for: enabledTemplates)
         var invocations: [Int: ResolvedActionInvocation] = [:]
 
         func action(
@@ -79,8 +80,8 @@ public enum MenuResolutionEngine {
                 return action(properties, definition: definition, title: title, icon: properties.icon, template: first)
             }
             guard depth < maximumSubmenuDepth else { return nil }
-            let choices = enabledTemplates.map { template in
-                action(properties, definition: definition, title: .literal(template.name), icon: .none, template: template)
+            let choices = zip(enabledTemplates, templateTitles).map { template, label in
+                action(properties, definition: definition, title: .literal(label), icon: .none, template: template)
             }
             return .group(title: title, icon: properties.icon, children: choices)
         }

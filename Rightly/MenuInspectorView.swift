@@ -260,12 +260,12 @@ private struct SelectionContextEditor: View {
 
     private var parsedExtensions: [String] {
         extensionDraft.split { $0.isWhitespace || $0 == "," }
-            .map { $0.hasPrefix(".") ? String($0.dropFirst()).lowercased() : $0.lowercased() }
+            .map { SelectionContextRule.normalizeFileExtension(String($0)) }
             .filter { !$0.isEmpty && !$0.contains("/") && !$0.contains(".") }
     }
 
     private func addExtensions() {
-        var seen = Set(rule.fileExtensions.map { ($0.hasPrefix(".") ? String($0.dropFirst()) : $0).lowercased() })
+        var seen = Set(rule.fileExtensions.map(SelectionContextRule.normalizeFileExtension))
         let additions = parsedExtensions.filter { seen.insert($0).inserted }
         if !additions.isEmpty { rule.fileExtensions.append(contentsOf: additions) }
         if !parsedExtensions.isEmpty { extensionDraft = "" }
@@ -281,6 +281,10 @@ private struct NewFileInspector: View {
     var body: some View {
         InspectorSection("New File") {
             Text("Enabled templates: \(templates.count)").foregroundStyle(.secondary)
+            if depth >= MenuLayoutEditor.maximumSubmenuDepth {
+                Label("Move New File up a level to make room for its template submenu.", systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+            }
             preview
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -296,7 +300,7 @@ private struct NewFileInspector: View {
             Label { Text(verbatim: title) } icon: { Image(systemName: "doc") }
                 .accessibilityHint("Appears directly in the Finder menu")
         } else if depth >= MenuLayoutEditor.maximumSubmenuDepth {
-            Label("Move New File up a level to show the template submenu.", systemImage: "eye.slash")
+            Label("Hidden in Finder", systemImage: "eye.slash")
         } else {
             HStack {
                 Label { Text(verbatim: title) } icon: { Image(systemName: "doc.on.doc") }
@@ -304,8 +308,9 @@ private struct NewFileInspector: View {
                 Image(systemName: "chevron.right").font(.caption).accessibilityHidden(true)
             }
             .accessibilityHint("Opens a submenu of enabled templates")
-            ForEach(templates) { template in
-                Label { Text(verbatim: template.name).lineLimit(1) } icon: { Image(systemName: "doc") }
+            let titles = FileTemplate.choiceTitles(for: templates)
+            ForEach(templates.indices, id: \.self) { index in
+                Label { Text(verbatim: titles[index]).lineLimit(1) } icon: { Image(systemName: "doc") }
                     .padding(.leading, 12)
             }
         }

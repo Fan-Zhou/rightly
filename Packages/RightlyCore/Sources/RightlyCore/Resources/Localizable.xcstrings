@@ -225,6 +225,22 @@
         }
       }
     },
+    "The configuration changed in another window. Review the latest settings and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The configuration changed in another window. Review the latest settings and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置已在另一个窗口中更改。请查看最新设置后重试。"
+          }
+        }
+      }
+    },
     "The configuration file is not valid JSON.": {
       "localizations": {
         "en": {

@@ -17,6 +17,7 @@ final class FinderSync: FIFinderSync {
     private var loadedConfig: RightlyConfig?
     // Replaced and used on the Finder callback thread (main).
     private var snapshot: FinderMenuSnapshot?
+    private var isLearningPackageExtensions = false
 
     override init() {
         super.init()
@@ -47,9 +48,25 @@ final class FinderSync: FIFinderSync {
 
     override func menu(for menuKind: FIMenuKind) -> NSMenu? {
         guard FinderMenu.supports(menuKind), let snapshot else { return nil }
+        let selectedURLs = controller.selectedItemURLs() ?? []
+        if menuKind == .contextualMenuForItems, !isLearningPackageExtensions {
+            let candidates = snapshot.unclassifiedPackageExtensions(in: selectedURLs)
+            if !candidates.isEmpty { learnPackageExtensions(candidates) }
+        }
         return menuRenderer.build(menuKind, targetedURL: controller.targetedURL(),
-                                  selectedURLs: controller.selectedItemURLs() ?? [], snapshot: snapshot,
+                                  selectedURLs: selectedURLs, snapshot: snapshot,
                                   action: #selector(performMenuAction(_:)))
+    }
+
+    private func learnPackageExtensions(_ candidates: Set<String>) {
+        isLearningPackageExtensions = true
+        refreshQueue.async { [weak self] in
+            let classified = FinderMenuSnapshot.classifyPackageExtensions(candidates)
+            DispatchQueue.main.async { [weak self] in
+                self?.snapshot?.recordPackageExtensions(classified)
+                self?.isLearningPackageExtensions = false
+            }
+        }
     }
 
     @objc private func performMenuAction(_ item: NSMenuItem) {
@@ -111,6 +128,10 @@ final class FinderSync: FIFinderSync {
                 _ = try await ActionHelperClient().execute(request)
             } catch {
                 logger.error("Action Helper transport failed: \(error.localizedDescription, privacy: .private)")
+                let message = String(localized: "actionHelper.transportFailure",
+                                     defaultValue: "Rightly couldn’t contact the Action Helper. Open Rightly to check its status.",
+                                     table: "FinderMenu")
+                MacSystemEnvironment(requestNotificationAuthorization: true).postNotification(title: "Rightly", body: message)
             }
         }
     }

@@ -30,6 +30,10 @@ public struct SelectionContext: Equatable, Sendable {
 }
 
 extension SelectionContextRule {
+    public static func normalizeFileExtension(_ value: String) -> String {
+        (value.hasPrefix(".") ? String(value.dropFirst()) : value).lowercased()
+    }
+
     func matches(_ context: SelectionContext) -> Bool {
         let items = context.selectedItems
         guard !items.isEmpty else { return targetKinds.contains(.background) }
@@ -44,13 +48,11 @@ extension SelectionContextRule {
             return items.allSatisfy { targetKinds.contains($0.targetKind) }
         }
 
-        let allowedExtensions = Set(fileExtensions.map { value in
-            (value.hasPrefix(".") ? String(value.dropFirst()) : value).lowercased()
-        })
+        let allowedExtensions = Set(fileExtensions.map(Self.normalizeFileExtension))
         return items.allSatisfy { item in
             let kind = item.targetKind
             return kind == .file && targetKinds.contains(kind) && !item.fileExtension.isEmpty
-                && allowedExtensions.contains(item.fileExtension.lowercased())
+                && allowedExtensions.contains(Self.normalizeFileExtension(item.fileExtension))
         }
     }
 }

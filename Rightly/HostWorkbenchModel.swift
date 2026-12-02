@@ -40,10 +40,9 @@ final class HostWorkbenchModel: ObservableObject {
     }
 
     func saveConfiguration(_ candidate: RightlyConfig) throws {
-        guard let store else { throw HostConfigError.containerUnavailable }
+        guard let store, let config else { throw HostConfigError.containerUnavailable }
         try writeConfiguration {
-            try store.save(candidate)
-            config = candidate
+            self.config = try store.save(candidate, replacing: config)
         }
     }
 
@@ -87,7 +86,10 @@ final class HostWorkbenchModel: ObservableObject {
         do {
             try write()
         } catch let error as ConfigStoreError {
-            if case .newerSchemaVersion = error { loadConfiguration() }
+            switch error {
+            case .newerSchemaVersion, .configurationChanged: loadConfiguration()
+            default: break
+            }
             throw error
         }
     }

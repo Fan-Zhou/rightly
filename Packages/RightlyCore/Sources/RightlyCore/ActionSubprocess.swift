@@ -32,11 +32,21 @@ struct ActionSubprocess {
         try Data(source.utf8).write(to: scriptURL)
 
         let cwd = containerURL.path
-        var environment = ProcessInfo.processInfo.environment
-        let localBin = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin").path
-        let path = ["/opt/homebrew/bin", "/usr/local/bin", localBin, environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"]
+        // The Host App and launchd's Action Helper start with different inherited environments.
+        let user = NSUserName()
+        let home = NSHomeDirectoryForUser(user) ?? "/var/empty"
+        let localBin = URL(fileURLWithPath: home, isDirectory: true).appendingPathComponent(".local/bin").path
+        let path = ["/opt/homebrew/bin", "/usr/local/bin", localBin, "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
             .joined(separator: ":")
-        environment["PATH"] = path
+        var environment = ["HOME": home, "USER": user, "LOGNAME": user, "PATH": path, "LANG": "en_US.UTF-8"]
+        let tempDirectoryKey = _CS_DARWIN_USER_TEMP_DIR
+        let tempDirectoryLength = confstr(tempDirectoryKey, nil, 0)
+        if tempDirectoryLength > 0 {
+            var buffer = [CChar](repeating: 0, count: tempDirectoryLength)
+            if confstr(tempDirectoryKey, &buffer, buffer.count) == tempDirectoryLength {
+                environment["TMPDIR"] = String(cString: buffer)
+            }
+        }
         environment["RIGHTLY_DIR"] = cwd
         environment["RIGHTLY_FIRST_PATH"] = selectedPaths.first ?? ""
         environment["RIGHTLY_PATHS"] = selectedPaths.joined(separator: "\n")

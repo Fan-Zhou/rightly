@@ -55,6 +55,17 @@ public struct FileTemplate: Codable, Equatable, Identifiable, Sendable {
         defaultFilename ?? (`extension`.isEmpty ? name : "\(name).\(`extension`)")
     }
 
+    /// Keeps user display names and adds the output filename when names collide.
+    public static func choiceTitles(for templates: [Self]) -> [String] {
+        let names = Dictionary(grouping: templates, by: \.name)
+        return templates.map { template in
+            guard (names[template.name]?.count ?? 0) > 1 else { return template.name }
+            let filename = template.filename
+            if filename == template.name || filename == "\(template.name).\(template.extension)" { return filename }
+            return "\(template.name) (\(filename))"
+        }
+    }
+
     public init(
         id: String = UUID().uuidString, name: String, extension: String, relativePath: String,
         isEnabled: Bool = true, defaultFilename: String? = nil

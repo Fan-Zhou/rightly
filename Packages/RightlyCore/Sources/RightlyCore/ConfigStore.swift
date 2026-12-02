@@ -44,6 +44,37 @@ public struct ConfigStore {
         notifyConfigurationChanged()
     }
 
+    /// Applies only the fields edited from a loaded snapshot. Competing changes to those fields require a reload.
+    @discardableResult
+    public func save(_ candidate: RightlyConfig, replacing original: RightlyConfig) throws -> RightlyConfig {
+        let (merged, didWrite) = try withWriteLock {
+            try requireCurrentVersion(candidate.schemaVersion)
+            try requireCurrentVersion(original.schemaVersion)
+            guard let current = try readCurrentConfig() else { throw ConfigStoreError.configurationChanged }
+            var merged = current
+
+            func merge<Value: Equatable>(_ field: WritableKeyPath<RightlyConfig, Value>) throws {
+                let previous = original[keyPath: field]
+                let next = candidate[keyPath: field]
+                guard previous != next else { return }
+                let saved = current[keyPath: field]
+                guard saved == previous || saved == next else { throw ConfigStoreError.configurationChanged }
+                merged[keyPath: field] = next
+            }
+
+            try merge(\.menuLayout)
+            try merge(\.settings.monitorNetworkVolumes)
+            try merge(\.settings.defaultTerminal)
+            try merge(\.fileTemplates)
+            guard merged != current else { return (current, false) }
+            if merged.fileTemplates != current.fileTemplates { try validateTemplatePaths(in: merged) }
+            try write(merged)
+            return (merged, true)
+        }
+        if didWrite { notifyConfigurationChanged() }
+        return merged
+    }
+
     /// Returns the on-disk JSON, including the original bytes of any newer schema.
     public func exportJSON() throws -> Data {
         guard let data = try ConfigFile.read(in: directoryURL) else { throw CocoaError(.fileReadNoSuchFile) }

@@ -25,6 +25,30 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(system.darwinNotifications, [RightlyConstants.configDidChangeNotificationName])
     }
 
+    func testStaleHostEditsPreserveOtherFieldsAndRejectConflictingLayouts() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let firstHost = ConfigStore(directoryURL: directory, environment: TestSystemEnvironment())
+        let secondHost = ConfigStore(directoryURL: directory, environment: TestSystemEnvironment())
+        let original = try firstHost.load().config
+        var layoutEdit = original
+        layoutEdit.menuLayout.removeLast()
+        try firstHost.save(layoutEdit, replacing: original)
+
+        var settingsEdit = original
+        settingsEdit.settings.monitorNetworkVolumes = true
+        let merged = try secondHost.save(settingsEdit, replacing: original)
+        XCTAssertEqual(merged.menuLayout, layoutEdit.menuLayout)
+        XCTAssertTrue(merged.settings.monitorNetworkVolumes)
+
+        var conflictingEdit = original
+        conflictingEdit.menuLayout.removeFirst()
+        XCTAssertThrowsError(try secondHost.save(conflictingEdit, replacing: original)) { error in
+            XCTAssertEqual(error as? ConfigStoreError, .configurationChanged)
+        }
+        XCTAssertEqual(try firstHost.load().config, merged)
+    }
+
     func testImportingFileTemplatePreservesBytesAndUsesItsDefaultFilename() throws {
         let directory = try makeDirectory()
         let system = TestSystemEnvironment()

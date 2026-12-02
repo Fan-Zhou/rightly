@@ -20,6 +20,7 @@ public enum ConfigStoreError: LocalizedError, Equatable {
     case newerSchemaVersion(Int)
     case migrationRequired(Int)
     case invalidTemplatePath(String)
+    case configurationChanged
 
     public var errorDescription: String? {
         switch self {
@@ -33,6 +34,8 @@ public enum ConfigStoreError: LocalizedError, Equatable {
             String(localized: "Rightly could not migrate configuration schema version \(version).", bundle: .module)
         case let .invalidTemplatePath(path):
             String(localized: "Invalid template path: \(path)", bundle: .module)
+        case .configurationChanged:
+            String(localized: "The configuration changed in another window. Review the latest settings and try again.", bundle: .module)
         }
     }
 }

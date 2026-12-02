@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "actionHelper.transportFailure": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rightly couldn’t contact the Action Helper. Open Rightly to check its status."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rightly 无法连接操作助手。请打开 Rightly 查看其状态。"
+          }
+        }
+      }
+    },
     "menu.copyFilename": {
       "extractionState": "manual",
       "localizations": {
