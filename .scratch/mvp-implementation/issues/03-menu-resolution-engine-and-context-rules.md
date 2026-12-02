@@ -1,6 +1,6 @@
 # 03. 实现 MenuResolutionEngine 与 Selection Context 匹配及动态裁剪（Seam 1）
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 02
 Spec: [spec.md](../../finder-context-menu/spec.md)
 Decisions: [03-mvp-action-catalog-and-context-rules.md](../../finder-context-menu/issues/03-mvp-action-catalog-and-context-rules.md), [04-menu-hierarchy-and-organization-model.md](../../finder-context-menu/issues/04-menu-hierarchy-and-organization-model.md)
@@ -37,8 +37,8 @@ Decisions: [03-mvp-action-catalog-and-context-rules.md](../../finder-context-men
 
 ## Acceptance Criteria
 
-- [ ] `MenuResolutionEngine.resolve(config:context:)` 为纯函数（无磁盘 I/O、无 IPC、无全局可变状态）。
-- [ ] Seam 1 单元测试覆盖：
+- [x] `MenuResolutionEngine.resolve(config:context:)` 为纯函数（无磁盘 I/O、无 IPC、无全局可变状态）。
+- [x] Seam 1 单元测试覆盖：
   - 空白目录、单文件、单文件夹、macOS Package（`.app`/`.xcodeproj`）、同类型多选、文件+文件夹混选、大小写扩展名匹配。
   - 5 项 **Built-in Action** 默认上下文可见性。
   - 「新建文件」在 0 / 1 / ≥ 2 个启用模板下的动态形态切换。
@@ -51,3 +51,9 @@ Decisions: [03-mvp-action-catalog-and-context-rules.md](../../finder-context-men
 ## Verification
 
 - 运行 `swift test --package-path Packages/RightlyCore --filter MenuResolutionEngineTests`，所有功能与性能基准测试通过。
+
+## Answer
+
+- 实现提交 `bad814a`。`MenuResolutionEngine` 根据内存中的配置与 Finder Selection Context 裁剪菜单，并为每个可执行项生成整数 `tag` 和对应的调用参数。
+- 上下文匹配涵盖 Package、选中数量及扩展名白名单。菜单解析动态展开启用的文件模板、约束子菜单深度、隐藏空分组并折叠多余分隔线。自定义标题优先于本地化键。
+- `swift test --package-path Packages/RightlyCore` 在集成分支通过全部 16 个测试，其中 `MenuResolutionEngineTests` 通过 6 个测试。50 项混合布局的 1,000 次采样实测 P95 为 0.075 ms。
