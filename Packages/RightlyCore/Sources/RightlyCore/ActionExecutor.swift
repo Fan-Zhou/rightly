@@ -68,14 +68,10 @@ public struct ActionExecutor {
     }
 
     private func applicationURL(for app: AppReference) throws -> URL {
-        if let resolved = environment.urlForApplication(bundleIdentifier: app.bundleIdentifier) { return resolved }
-        if let path = app.lastKnownPath, path.hasPrefix("/"), !path.utf8.contains(0) {
-            let url = URL(fileURLWithPath: path, isDirectory: true)
-            if url.pathExtension.lowercased() == "app", (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                return url
-            }
+        guard let resolved = AppDiscoveryService(environment: environment).applicationURL(for: app) else {
+            throw ExecutionError.missingApplication(app.bundleIdentifier)
         }
-        throw ExecutionError.missingApplication(app.bundleIdentifier)
+        return resolved
     }
 
     private func createFile(for request: ActionExecutionRequest) throws -> URL {

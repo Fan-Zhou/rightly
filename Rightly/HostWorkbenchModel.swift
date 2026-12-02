@@ -47,6 +47,16 @@ final class HostWorkbenchModel: ObservableObject {
         }
     }
 
+    @discardableResult
+    func editMenuLayout(_ edit: (inout MenuLayoutEditor) -> Bool) throws -> Bool {
+        guard canEditConfig, var candidate = config else { return false }
+        var layout = MenuLayoutEditor(candidate.menuLayout)
+        guard edit(&layout), layout.nodes != candidate.menuLayout else { return false }
+        candidate.menuLayout = layout.nodes
+        try saveConfiguration(candidate)
+        return true
+    }
+
     func commitImport(_ review: ConfigImportReview) throws {
         guard let store else { throw HostConfigError.containerUnavailable }
         try writeConfiguration {

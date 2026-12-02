@@ -49,6 +49,21 @@ public struct ActionExecutionRequest: Codable, Equatable, Sendable {
                   selectedItemMetadata: selectedItemMetadata, templateRelativePath: template.relativePath,
                   templateFilename: filename)
     }
+
+    /// Recreates Finder's selection or folder-background context for a script test.
+    public init?(testing action: ActionDefinition, selectedURLs: [URL], useFolderBackground: Bool = false) {
+        guard action.isCustomAction, let first = selectedURLs.first, selectedURLs.allSatisfy(\.isFileURL) else {
+            return nil
+        }
+        if useFolderBackground {
+            guard selectedURLs.count == 1,
+                  let values = try? first.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+                  values.isDirectory == true, values.isPackage != true else { return nil }
+            self.init(action: action, containerURL: first)
+        } else {
+            self.init(action: action, containerURL: first.deletingLastPathComponent(), selectedURLs: selectedURLs)
+        }
+    }
 }
 
 public struct ActionExecutionResult: Codable, Equatable, Sendable {

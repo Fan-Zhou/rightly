@@ -2,6 +2,30 @@ import XCTest
 import RightlyCore
 
 final class ActionExecutorTests: XCTestCase {
+    func testInspectorTestSelectionPassesLiteralPathsToShellAndAppleScript() async throws {
+        let root = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("sample ' file.txt")
+        try Data().write(to: file)
+        let actions: [ActionDefinition] = [
+            .shellScript(script: #"printf '%s' "$1""#),
+            .appleScript(script: "on run argv\nreturn item 1 of argv\nend run"),
+        ]
+
+        for action in actions {
+            let request = try XCTUnwrap(ActionExecutionRequest(testing: action, selectedURLs: [file]))
+            XCTAssertEqual(request.containerURL.path, root.path)
+            let result = await ActionExecutor(environment: RecordingEnvironment()).execute(request)
+            XCTAssertEqual(result.exitCode, 0, result.stderr)
+            XCTAssertEqual(result.stdout.trimmingCharacters(in: .newlines), file.path)
+        }
+
+        let background = try XCTUnwrap(ActionExecutionRequest(testing: actions[0], selectedURLs: [root],
+                                                               useFolderBackground: true))
+        XCTAssertEqual(background.containerURL, root)
+        XCTAssertTrue(background.selectedURLs.isEmpty)
+    }
+
     func testCopyActionsShareTheFinderClipboardFormatting() async {
         let directory = URL(fileURLWithPath: "/example", isDirectory: true)
         let selected = [directory.appendingPathComponent("a b.txt"), directory.appendingPathComponent("it's.md")]
