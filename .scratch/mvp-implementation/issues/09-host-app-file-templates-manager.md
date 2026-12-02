@@ -1,6 +1,6 @@
 # 09. 实现 Host App 新建文件模板管理器（File Templates）
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 02, 07
 Spec: [spec.md](../../finder-context-menu/spec.md)
 Decisions: [06-custom-actions-and-new-file-templates.md](../../finder-context-menu/issues/06-custom-actions-and-new-file-templates.md), [09-config-schema-migration-and-import-export.md](../../finder-context-menu/issues/09-config-schema-migration-and-import-export.md)
@@ -32,3 +32,10 @@ Decisions: [06-custom-actions-and-new-file-templates.md](../../finder-context-me
 ## Verification
 
 - 编译并运行 **Host App**，依次验证新建 `.py` 模板、导入二进制文件、重命名/排序/启停、删除本地文件触发缺失重绑流程，以及「在 Finder 中打开模板目录」。
+
+## Answer
+
+- 实现提交 `322c88a`，集成分支快进至 `72156e2`。File Templates 页面支持新建空白或文本模板、按字节导入普通文件、改名、拖拽和键盘排序、启停、删除、缺失文件重绑，以及在 Finder 中打开模板目录。`ConfigStore` 原子保存清单并发送 Darwin Notification，保存失败时回滚文件操作。
+- 实现工作树和集成分支各通过 45 个自动化测试（39 个 RightlyCore、3 个 Finder Extension、1 个 Action Helper、2 个 Host App），覆盖模板预置、二进制导入、缺失重绑及文件操作回滚。`make smoke` 的未签名 Universal 构建成功，`lipo` 确认 Host App、Finder Extension 和 Action Helper 均包含 arm64 与 x86_64。Host App 已启动，App Group 的 `Templates/` 中已确认存在预置的 `Untitled.txt` 和 `Untitled.md`。
+- 导入和重绑支持单文件格式的 `.key` 等二进制文件。macOS 目录型 Package 无法作为模板导入或重绑。
+- 文件选择器、模板编辑界面、拖拽、快捷键、缺失状态展示及在 Finder 中打开模板目录仍待交互验证。已启用的 Finder Extension 是否在保存后刷新菜单，需要使用签名包验证，见 [Ticket 12](12-signing-notarized-dmg-and-os-smoke-verification.md)。
