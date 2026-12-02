@@ -1,78 +1,369 @@
 import AppKit
+import CoreTransferable
 import RightlyCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct MenuLayoutView: View {
     @ObservedObject var model: HostWorkbenchModel
     @Binding var selection: String?
+    @FocusState private var treeFocused: Bool
+    @State private var collapsedGroups: Set<String> = []
+    @State private var hoveredID: String?
+    @State private var dragScope = UUID()
+    @State private var saveError: String?
 
-    var body: some View {
-        List(selection: $selection) {
-            OutlineGroup(model.config?.menuLayout ?? [], children: \.children) { node in
-                HStack {
-                    itemIcon(node)
-                        .frame(width: 16, height: 16)
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    node.title
-                    Spacer(minLength: 8)
-                    if !node.isEnabled {
-                        Text(.init("layout.item.disabled", defaultValue: "Disabled"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .tag(node.id)
+    private var layout: MenuLayoutEditor { MenuLayoutEditor(model.config?.menuLayout ?? []) }
+
+    private var rows: [Row] {
+        func visibleRows(_ nodes: [MenuNode], depth: Int) -> [Row] {
+            nodes.flatMap { node -> [Row] in
+                let row = Row(node: node, depth: depth)
+                guard let children = node.groupChildren, !collapsedGroups.contains(node.id) else { return [row] }
+                return [row] + visibleRows(children, depth: depth + 1)
             }
         }
+        return visibleRows(layout.nodes, depth: 0)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Menu Layout").font(.headline)
+                Spacer()
+                Menu { additions(at: .rootEnd, depth: 0) } label: {
+                    Label("Add Menu Item", systemImage: "plus")
+                        .labelStyle(.iconOnly)
+                }
+                .fixedSize()
+                .help("Add a top-level menu item")
+                .disabled(!model.canEditConfig)
+            }
+            .padding(12)
+            Divider()
+
+            let enabledRootCount = layout.nodes.filter(\.isEnabled).count
+            if enabledRootCount > 8 {
+                Label("\(enabledRootCount) top-level items are enabled. Use Menu Groups to keep the Finder menu short.",
+                      systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                    .padding([.horizontal, .top], 8)
+            }
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 1) {
+                        if rows.isEmpty {
+                            Text("Add a menu item to start building your Finder menu.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(6)
+                        }
+                        ForEach(rows) { row in
+                            dropLine(at: .before(row.id), indent: row.depth)
+                            itemRow(row)
+                                .id(row.id)
+                        }
+                        dropLine(at: .rootEnd, indent: 0, height: 20)
+                    }
+                    .padding(8)
+                }
+                .focusable()
+                .focused($treeFocused)
+                .focusEffectDisabled()
+                .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .space, .delete],
+                            phases: [.down, .repeat], action: handleKey)
+                .onChange(of: selection) { _, id in
+                    if let id { proxy.scrollTo(id) }
+                }
+            }
+        }
+        .background(Color(nsColor: .controlBackgroundColor))
+        .alert("Couldn’t save Menu Layout", isPresented: Binding(
+            get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+        )) {
+            Button("OK", role: .cancel) { saveError = nil }
+        } message: {
+            Text(verbatim: saveError ?? "")
+        }
+    }
+
+    private func itemRow(_ row: Row) -> some View {
+        let selected = selection == row.id
+        return HStack(spacing: 6) {
+            if row.node.groupChildren != nil {
+                Button {
+                    setExpanded(collapsedGroups.contains(row.id), for: row.id)
+                } label: {
+                    Image(systemName: collapsedGroups.contains(row.id) ? "chevron.right" : "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .frame(width: 14, height: 24)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(collapsedGroups.contains(row.id) ? "Expand group" : "Collapse group")
+            } else {
+                Color.clear.frame(width: 14)
+            }
+
+            let title = HStack(spacing: 6) {
+                MenuItemIcon(node: row.node)
+                Text(verbatim: row.node.displayTitle).lineLimit(1)
+            }
+            .opacity(row.node.isEnabled ? 1 : 0.55)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+
+            if model.canEditConfig {
+                title.draggable(MenuItemDrag(id: row.id, scope: dragScope))
+            } else {
+                title
+            }
+
+            if let app = row.node.definition?.targetApp, app.installedURL == nil {
+                Label("App not found", systemImage: "exclamationmark.circle")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(.quaternary, in: Capsule())
+                    .help("Choose an installed app in the Inspector.")
+            }
+
+            Menu { rowActions(row) } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Menu item actions")
+            .disabled(!model.canEditConfig)
+            .opacity(hoveredID == row.id || selected ? 1 : 0)
+            .allowsHitTesting(hoveredID == row.id || selected)
+            .accessibilityHidden(hoveredID != row.id && !selected)
+
+            Toggle("Enable \(row.node.displayTitle)", isOn: Binding(
+                get: { row.node.isEnabled },
+                set: { enabled in updateEnabled(row.id, enabled: enabled) }
+            ))
+            .toggleStyle(.switch)
+            .labelsHidden()
+            .controlSize(.mini)
+            .disabled(!model.canEditConfig)
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 28)
+        .background {
+            if selected {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(treeFocused ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.13))
+            } else if hoveredID == row.id {
+                RoundedRectangle(cornerRadius: 5).fill(.quaternary)
+            }
+        }
+        .padding(.leading, CGFloat(row.depth) * 16)
+        .contentShape(Rectangle())
+        .onTapGesture { select(row.id) }
+        .onHover { inside in
+            if inside { hoveredID = row.id } else if hoveredID == row.id { hoveredID = nil }
+        }
+        .contextMenu { rowActions(row).disabled(!model.canEditConfig) }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .modifier(MenuDropTarget(destination: row.node.groupChildren != nil ? .inside(row.id) : nil,
+                                 enabled: model.canEditConfig, isLine: false, perform: dropItem))
+    }
+
+    private func dropLine(at destination: MenuLayoutEditor.Destination, indent: Int, height: CGFloat = 5) -> some View {
+        Color.clear
+            .frame(height: height)
+            .contentShape(Rectangle())
+            .padding(.leading, CGFloat(indent) * 16 + 18)
+            .modifier(MenuDropTarget(destination: destination, enabled: model.canEditConfig,
+                                     isLine: true, perform: dropItem))
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder
-    private func itemIcon(_ node: MenuNode) -> some View {
-        switch node.icon {
-        case .sfSymbol(let symbol):
-            Image(systemName: symbol)
-        case .appIcon(let app):
-            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleIdentifier) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit()
-            } else {
-                Image(systemName: "app")
+    private func rowActions(_ row: Row) -> some View {
+        if row.node.groupChildren != nil, row.depth < MenuLayoutEditor.maximumSubmenuDepth {
+            Menu("Add to Group") { additions(at: .inside(row.id), depth: row.depth + 1) }
+            Divider()
+        }
+        Button("Move Up", systemImage: "arrow.up") { move(row.id, down: false) }
+            .disabled(!layout.canMoveAmongSiblings(row.id, down: false))
+        Button("Move Down", systemImage: "arrow.down") { move(row.id, down: true) }
+            .disabled(!layout.canMoveAmongSiblings(row.id, down: true))
+        Divider()
+        Button("Delete", systemImage: "trash", role: .destructive) { remove(row.id) }
+    }
+
+    @ViewBuilder
+    private func additions(at destination: MenuLayoutEditor.Destination, depth: Int) -> some View {
+        Menu("Built-in Action") {
+            Button("New File", systemImage: "doc.badge.plus") {
+                add(.action(.init(localizationKey: "menu.newFile", icon: .sfSymbol("doc.badge.plus"),
+                                  selectionContext: .init(targetKinds: [.background, .file], selectionCount: .single)),
+                            definition: .newFile), at: destination)
             }
-        case .none:
-            switch node {
-            case .group: Image(systemName: "folder")
-            case .separator: Image(systemName: "minus")
-            case .action: Color.clear
+            Button("Copy Path", systemImage: "link") {
+                add(.action(.init(localizationKey: "menu.copyPath", icon: .sfSymbol("link")),
+                            definition: .copyPath()), at: destination)
+            }
+            Button("Copy Filename", systemImage: "textformat") {
+                add(.action(.init(localizationKey: "menu.copyFilename", icon: .sfSymbol("textformat"),
+                                  selectionContext: .init(targetKinds: [.file, .folder])),
+                            definition: .copyFilename), at: destination)
+            }
+            Button("Open in Terminal", systemImage: "terminal") {
+                let app = model.config?.settings.defaultTerminal ?? .terminal
+                add(.action(.init(localizationKey: "menu.openInTerminal", icon: .appIcon(app),
+                                  selectionContext: .init(selectionCount: .single)),
+                            definition: .openInTerminal(app: app)), at: destination)
+            }
+            Button("Open With App…", systemImage: "app") {
+                chooseApplication { app in
+                    let key = AppDiscoveryService.editorLocalizationKey(for: app) ?? "menu.openWithApp"
+                    add(.action(.init(localizationKey: key, icon: .appIcon(app)),
+                                definition: .openWithApp(app: app)), at: destination)
+                }
             }
         }
+        Button("Custom Action", systemImage: "apple.terminal") {
+            add(.action(.init(localizationKey: "menu.customAction", icon: .sfSymbol("terminal")),
+                        definition: .shellScript(script: "")), at: destination)
+        }
+        Button("Menu Group", systemImage: "folder") {
+            add(.group(.init(localizationKey: "menu.newGroup"), children: []), at: destination)
+        }
+        .disabled(depth >= MenuLayoutEditor.maximumSubmenuDepth)
+        Button("Separator", systemImage: "minus") { add(.separator(.init()), at: destination) }
+    }
+
+    @discardableResult
+    private func save(_ edit: (inout MenuLayoutEditor) -> Bool) -> Bool {
+        do { return try model.editMenuLayout(edit) } catch {
+            saveError = error.localizedDescription
+            return false
+        }
+    }
+
+    private func select(_ id: String) {
+        selection = id
+        treeFocused = true
+    }
+
+    private func setExpanded(_ expanded: Bool, for id: String) {
+        if expanded { collapsedGroups.remove(id) } else { collapsedGroups.insert(id) }
+        select(id)
+    }
+
+    private func add(_ node: MenuNode, at destination: MenuLayoutEditor.Destination) {
+        guard save({ $0.insert(node, at: destination) }) else { return }
+        if case .inside(let parent) = destination { collapsedGroups.remove(parent) }
+        select(node.id)
+    }
+
+    private func dropItem(_ items: [MenuItemDrag], at destination: MenuLayoutEditor.Destination) -> Bool {
+        guard items.count == 1, let item = items.first, item.scope == dragScope,
+              save({ $0.move(item.id, to: destination) }) else { return false }
+        if case .inside(let parent) = destination { collapsedGroups.remove(parent) }
+        select(item.id)
+        return true
+    }
+
+    private func updateEnabled(_ id: String, enabled: Bool) {
+        if save({ $0.update(id) { $0.properties.isEnabled = enabled } }) { select(id) }
+    }
+
+    private func move(_ id: String, down: Bool) {
+        if save({ $0.moveAmongSiblings(id, down: down) }) { select(id) }
+    }
+
+    private func remove(_ id: String) {
+        let previousRows = rows
+        let previousIndex = previousRows.firstIndex { $0.id == id } ?? 0
+        guard save({ $0.remove(id) != nil }) else { return }
+        if let selection, layout.item(selection) != nil { return }
+        let remaining = rows
+        selection = remaining.isEmpty ? nil : remaining[min(previousIndex, remaining.count - 1)].id
+        treeFocused = true
+    }
+
+    private func handleKey(_ key: KeyPress) -> KeyPress.Result {
+        guard treeFocused, !(NSApp.keyWindow?.firstResponder is NSTextView) else { return .ignored }
+        let modifiers = key.modifiers.intersection([.command, .option, .control, .shift])
+        switch (key.key, modifiers) {
+        case (.upArrow, []), (.downArrow, []):
+            let visible = rows
+            guard !visible.isEmpty else { return .ignored }
+            let down = key.key == .downArrow
+            if let index = visible.firstIndex(where: { $0.id == selection }) {
+                select(visible[min(max(0, index + (down ? 1 : -1)), visible.count - 1)].id)
+            } else {
+                select((down ? visible[0] : visible[visible.count - 1]).id)
+            }
+        case (.rightArrow, []), (.leftArrow, []):
+            guard let selection, layout.item(selection)?.groupChildren != nil else { return .ignored }
+            setExpanded(key.key == .rightArrow, for: selection)
+        case (.upArrow, .option), (.downArrow, .option):
+            guard model.canEditConfig, let selection else { return .ignored }
+            move(selection, down: key.key == .downArrow)
+        case (.space, []):
+            guard model.canEditConfig, let selection, let node = layout.item(selection) else { return .ignored }
+            if key.phase == .down { updateEnabled(selection, enabled: !node.isEnabled) }
+        case (.delete, .command):
+            guard model.canEditConfig, let selection else { return .ignored }
+            if key.phase == .down { remove(selection) }
+        default:
+            return .ignored
+        }
+        return .handled
+    }
+
+    private struct Row: Identifiable {
+        let node: MenuNode
+        let depth: Int
+        var id: String { node.id }
     }
 }
 
-extension MenuNode {
-    var children: [Self]? {
-        if case let .group(_, children) = self { return children }
-        return nil
-    }
+private struct MenuItemDrag: Codable, Transferable {
+    let id: String
+    let scope: UUID
 
-    var title: Text {
-        if let customTitle { return Text(verbatim: customTitle) }
-        switch localizationKey {
-        case "menu.newFile": return Text(.init("menu.newFile", defaultValue: "New File"))
-        case "menu.copyPath": return Text(.init("menu.copyPath", defaultValue: "Copy Path"))
-        case "menu.copyFilename": return Text(.init("menu.copyFilename", defaultValue: "Copy Filename"))
-        case "menu.openInTerminal": return Text(.init("menu.openInTerminal", defaultValue: "Open in Terminal"))
-        case "menu.openInEditor": return Text(.init("menu.openInEditor", defaultValue: "Open in Editor"))
-        case "menu.openIDEA": return Text(verbatim: "OpenIDEA")
-        case "menu.vscode": return Text(verbatim: "VS Code")
-        case "menu.sublimeText": return Text(verbatim: "Sublime Text")
-        case "menu.xcode": return Text(verbatim: "Xcode")
-        case "menu.intellijIDEA": return Text(verbatim: "IntelliJ IDEA")
-        case "menu.webStorm": return Text(verbatim: "WebStorm")
-        case "menu.pyCharm": return Text(verbatim: "PyCharm")
-        case "menu.goLand": return Text(verbatim: "GoLand")
-        default:
-            if case .separator = self { return Text(.init("layout.separator", defaultValue: "Separator")) }
-            return Text(verbatim: id)
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: UTType(exportedAs: "com.example.rightly.menu-layout-item", conformingTo: .data))
+    }
+}
+
+private struct MenuDropTarget: ViewModifier {
+    let destination: MenuLayoutEditor.Destination?
+    let enabled: Bool
+    let isLine: Bool
+    let perform: ([MenuItemDrag], MenuLayoutEditor.Destination) -> Bool
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        if enabled, let destination {
+            content
+                .overlay {
+                    if targeted {
+                        if isLine {
+                            Capsule().fill(Color.accentColor).frame(height: 2)
+                        } else {
+                            RoundedRectangle(cornerRadius: 5).strokeBorder(Color.accentColor, lineWidth: 1)
+                        }
+                    }
+                }
+                .dropDestination(for: MenuItemDrag.self) { items, _ in
+                    perform(items, destination)
+                } isTargeted: { targeted = $0 }
+        } else {
+            content
         }
     }
 }

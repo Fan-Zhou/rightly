@@ -37,7 +37,7 @@ public struct ResolvedMenuSnapshot: Equatable, Sendable {
 public enum MenuResolutionEngine {
     /// Resolves the layout and its click targets from in-memory inputs.
     public static func resolve(config: RightlyConfig, context: SelectionContext) -> ResolvedMenuSnapshot {
-        let maximumSubmenuDepth = 2
+        let maximumSubmenuDepth = MenuLayoutEditor.maximumSubmenuDepth
         let enabledTemplates = config.fileTemplates.filter(\.isEnabled)
         var invocations: [Int: ResolvedActionInvocation] = [:]
 

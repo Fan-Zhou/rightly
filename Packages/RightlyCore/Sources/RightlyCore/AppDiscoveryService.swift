@@ -34,6 +34,19 @@ public struct AppDiscoveryService {
         Self.editorCandidates.compactMap { firstInstalledApp(in: $0.bundleIdentifiers) }
     }
 
+    public static func editorLocalizationKey(for app: AppReference) -> String? {
+        editorCandidates.first { $0.bundleIdentifiers.contains(app.bundleIdentifier) }.map { "menu.\($0.key)" }
+    }
+
+    public func applicationURL(for app: AppReference) -> URL? {
+        if let url = environment.urlForApplication(bundleIdentifier: app.bundleIdentifier) { return url }
+        guard let path = app.lastKnownPath, path.hasPrefix("/"), !path.utf8.contains(0) else { return nil }
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        guard url.pathExtension.lowercased() == "app",
+              (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return nil }
+        return url
+    }
+
     public func makeDefaultConfig() -> RightlyConfig {
         let terminal = firstInstalledApp(in: Self.terminalIdentifiers) ?? .terminal
         let editors = Self.editorCandidates.lazy.compactMap { candidate -> MenuNode? in

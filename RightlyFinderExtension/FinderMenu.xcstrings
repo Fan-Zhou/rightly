@@ -35,6 +35,23 @@
         }
       }
     },
+    "menu.customAction": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom Action"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义动作"
+          }
+        }
+      }
+    },
     "menu.goLand": {
       "extractionState": "manual",
       "localizations": {
@@ -86,6 +103,23 @@
         }
       }
     },
+    "menu.newGroup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Group"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建分组"
+          }
+        }
+      }
+    },
     "menu.openIDEA": {
       "extractionState": "manual",
       "localizations": {
@@ -133,6 +167,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "在终端中打开"
+          }
+        }
+      }
+    },
+    "menu.openWithApp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open With App"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用应用打开"
           }
         }
       }

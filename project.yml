@@ -33,6 +33,7 @@ targets:
     sources:
       - path: Rightly
         excludes: [Info.plist, Rightly.entitlements]
+      - path: RightlyFinderExtension/FinderMenu.xcstrings
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.rightly
