@@ -29,5 +29,17 @@
             <array><string>public.data</string></array>
         </dict>
     </array>
+    <key>SUFeedURL</key>
+    <string>$(RIGHTLY_SPARKLE_FEED_URL)</string>
+    <key>SUPublicEDKey</key>
+    <string>$(RIGHTLY_SPARKLE_PUBLIC_ED_KEY)</string>
+    <key>SUEnableAutomaticChecks</key>
+    <false/>
+    <key>SUAllowsAutomaticUpdates</key>
+    <false/>
+    <key>SUVerifyUpdateBeforeExtraction</key>
+    <true/>
+    <key>SURequireSignedFeed</key>
+    <true/>
 </dict>
 </plist>

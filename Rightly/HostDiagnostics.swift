@@ -13,17 +13,26 @@ final class HostDiagnostics: ObservableObject {
     @Published private(set) var checkingHelper = false
     @Published private(set) var copyURLs: [URL] = []
     @Published private(set) var restartingFinder = false
+    @Published private(set) var finderRefreshSuggested = false
 
     let needsInstallLocation: Bool
 
     private let service = SMAppService.agent(plistName: RightlyConstants.launchAgentPlistName)
     private let helper = ActionHelperClient()
+    private let hostVersion = ComponentVersion(bundle: .main)
+    private let postUpgradeCheck: PostUpgradeCheck?
     private var attemptedRegistration = false
 
-    var isReady: Bool { extensionEnabled == true && helperPing != nil }
+    var helperVersionMismatch: Bool {
+        guard let hostVersion, let helperPing else { return false }
+        return !hostVersion.matches(version: helperPing.version, build: helperPing.build)
+    }
+
+    var isReady: Bool { extensionEnabled == true && helperPing != nil && !helperVersionMismatch }
 
     init() {
         needsInstallLocation = Self.shouldMoveApp(at: Bundle.main.bundleURL)
+        postUpgradeCheck = hostVersion.map { PostUpgradeCheck(build: $0.build, defaults: .standard) }
     }
 
     func refresh(retryRegistration: Bool = false) async {
@@ -36,15 +45,26 @@ final class HostDiagnostics: ObservableObject {
         checkingHelper = true
         defer { checkingHelper = false }
 
+        await refreshHelper(retryRegistration: retryRegistration)
+        if postUpgradeCheck?.isRequired == true, extensionEnabled == true, let hostVersion {
+            finderRefreshSuggested = await FinderExtensionRegistration.mayNeedRefresh(expectedVersion: hostVersion)
+        }
+        if !Task.isCancelled { postUpgradeCheck?.recordLaunch() }
+    }
+
+    private func refreshHelper(retryRegistration: Bool) async {
         if retryRegistration || !attemptedRegistration {
             attemptedRegistration = true
             helperError = nil
-            if service.status == .notRegistered || service.status == .notFound {
-                do {
+            do {
+                if retryRegistration, helperVersionMismatch, service.status == .enabled {
+                    try await service.unregister()
                     try service.register()
-                } catch {
-                    helperError = error.localizedDescription
+                } else if service.status == .notRegistered || service.status == .notFound {
+                    try service.register()
                 }
+            } catch {
+                helperError = error.localizedDescription
             }
         }
 
@@ -55,7 +75,7 @@ final class HostDiagnostics: ObservableObject {
         }
         do {
             helperPing = try await helper.ping()
-            helperError = nil
+            if !helperVersionMismatch { helperError = nil }
         } catch {
             helperPing = nil
             helperError = error.localizedDescription
@@ -78,6 +98,11 @@ final class HostDiagnostics: ObservableObject {
         restartingFinder = true
         defer { restartingFinder = false }
 
+        try await relaunchFinder()
+        finderRefreshSuggested = false
+    }
+
+    private func relaunchFinder() async throws {
         let workspace = NSWorkspace.shared
         let identifier = "com.apple.finder"
         if let finder = NSRunningApplication.runningApplications(withBundleIdentifier: identifier).first {

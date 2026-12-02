@@ -6,6 +6,9 @@ options:
 packages:
   RightlyCore:
     path: Packages/RightlyCore
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: '2.10.1'
 
 settings:
   base:
@@ -37,8 +40,11 @@ targets:
         INFOPLIST_FILE: Rightly/Info.plist
         CODE_SIGN_ENTITLEMENTS: Rightly/Rightly.entitlements
         ENABLE_APP_SANDBOX: 'NO'
+        RIGHTLY_SPARKLE_FEED_URL: https://github.com/OWNER/REPO/releases/latest/download/appcast.xml
+        RIGHTLY_SPARKLE_PUBLIC_ED_KEY: ''
     dependencies:
       - package: RightlyCore
+      - package: Sparkle
       - target: RightlyFinderExtension
         embed: true
         link: false
@@ -127,6 +133,16 @@ targets:
     dependencies:
       - package: RightlyCore
 
+  RightlyHostTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/RightlyHostTests
+      - Rightly/PostUpgradeCheck.swift
+    settings:
+      GENERATE_INFOPLIST_FILE: 'YES'
+      PRODUCT_BUNDLE_IDENTIFIER: com.example.rightly.host-tests
+
 schemes:
   RightlyFinderExtensionTests:
     build:
@@ -145,3 +161,4 @@ schemes:
     test:
       targets:
         - RightlyActionHelperTests
+        - RightlyHostTests

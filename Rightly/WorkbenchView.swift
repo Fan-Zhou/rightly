@@ -106,6 +106,12 @@ private struct WorkbenchNotices: View {
                     Text(.init("workbench.installHint", defaultValue: "Move Rightly to Applications before enabling the Finder Extension. Then open Rightly from Applications."))
                 }
             }
+            if diagnostics.finderRefreshSuggested && diagnostics.extensionEnabled == true {
+                NoticeRow(symbol: "arrow.clockwise") {
+                    Text(.init("workbench.finderRefresh", defaultValue: "Finder may still be using an earlier copy of the Rightly extension."))
+                    FinderRefreshButton(diagnostics: diagnostics)
+                }
+            }
             if let error = model.configError {
                 NoticeRow(symbol: "exclamationmark.triangle") {
                     Text(.init("config.loadError", defaultValue: "Rightly could not load the configuration."))
