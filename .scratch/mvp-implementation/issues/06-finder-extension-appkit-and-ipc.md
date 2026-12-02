@@ -1,6 +1,6 @@
 # 06. 实现 Finder Extension（纯 AppKit 零 SwiftUI、内存渲染与零 IPC 剪贴板）
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01, 03, 04
 Spec: [spec.md](../../finder-context-menu/spec.md)
 ADR: [0001-lightweight-process-and-ipc-architecture.md](../../../docs/adr/0001-lightweight-process-and-ipc-architecture.md)
@@ -32,8 +32,8 @@ Research: [01-findersync-capabilities-and-limits.md](../../finder-context-menu/r
 
 ## Acceptance Criteria
 
-- [ ] `RightlyFinderExtension` 目标源码与链接依赖中**零 SwiftUI**，且未实现 `requestBadgeIdentifier(for:)`。
-- [ ] `menu(for:)` 仅挂载 `.contextualMenuForItems` 与 `.contextualMenuForContainer`，执行路径中无任何文件读取或 XPC 调用。
+- [x] `RightlyFinderExtension` 目标源码与链接依赖中**零 SwiftUI**，且未实现 `requestBadgeIdentifier(for:)`。
+- [x] `menu(for:)` 仅挂载 `.contextualMenuForItems` 与 `.contextualMenuForContainer`，执行路径中无任何文件读取或 XPC 调用。
 - [ ] 剪贴板类 **Built-in Action** 在扩展进程内 0 IPC 完成；其余动作通过 XPC 正确传递完整多选 URL 列表与容器目录。
 - [ ] 收到 `<AppGroupID>.configDidChange` Darwin Notification 后无需重启 Finder 即可热更新内存中的 **Menu Layout** 与 `directoryURLs`。
 
@@ -42,3 +42,11 @@ Research: [01-findersync-capabilities-and-limits.md](../../finder-context-menu/r
 - 编译 `RightlyFinderExtension` 目标并检查链接产物不含 SwiftUI。
 - 校验 `Info.plist` 中 `NSExtensionPointIdentifier = com.apple.FinderSync` 及 entitlements 包含 App Sandbox 与共享 App Group。
 - 在具备签名/开发环境的 macOS 上加载扩展验证右键菜单弹出、热刷新与剪贴板写入（完整真机冒烟归入 Ticket 12）。
+
+## Answer
+
+- 实现提交 `8abe5c1`、`0e82eeb`，合入集成分支的提交为 `c6d1643`。菜单从内存快照渲染，通过 `NSMenuItem.tag` 路由。为避免菜单回调读取文件元数据，Package 识别使用 URL 的目录标记与预热的扩展名集合。Darwin 通知触发后台重载配置，在主线程更新快照与 `directoryURLs`。
+- 集成分支运行 `swift test --package-path Packages/RightlyCore`，29 个测试全部通过。50 节点混合布局、1,000 次采样，菜单解析 P95 为 0.082 ms。
+- macOS 27.2.1 arm64 上运行 `xcodebuild` 的 `RightlyFinderExtensionTests` scheme，未签名构建的 3 个测试全部通过。同一 50 节点布局、1,000 次采样，包含解析的 AppKit 菜单构建 P95 为 0.232 ms。测试验证了剪贴板分流、失效菜单标签、Package 分类以及交给共享 XPC 客户端前的完整多选 URL 与容器目录。
+- `otool -L` 检查了扩展可执行文件及其 Debug dylib，均无 SwiftUI 依赖。扩展源码及 Objective-C 方法表中无 `requestBadgeIdentifier(for:)` 覆写。构建产物的扩展点为 `com.apple.FinderSync`，entitlements 源文件配置了 App Sandbox 与共享 App Group。
+- Ticket 12 发布冒烟仍需在正式签名应用中验证 Finder 菜单挂载、实际剪贴板写入、沙盒 XPC 派发、Darwin 通知后的热刷新以及挂载卷范围更新。
