@@ -408,7 +408,7 @@ private struct MenuItemDrag: Codable, Transferable {
     let scope: UUID
 
     static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: UTType(exportedAs: "com.example.rightly.menu-layout-item", conformingTo: .data))
+        CodableRepresentation(contentType: UTType(exportedAs: "\(RightlyConstants.hostAppBundleID).menu-layout-item", conformingTo: .data))
     }
 }
 

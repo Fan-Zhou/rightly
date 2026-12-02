@@ -19,6 +19,7 @@ settings:
     ENABLE_HARDENED_RUNTIME: 'YES'
     # Replace this placeholder with the App Group authorized by the signing profiles.
     RIGHTLY_APP_GROUP_ID: group.example.rightly
+    RIGHTLY_HOST_BUNDLE_ID: com.example.rightly
   configs:
     Debug:
       # A concrete run destination builds SwiftPM dependencies only for its active architecture.
@@ -36,7 +37,7 @@ targets:
       - path: RightlyFinderExtension/FinderMenu.xcstrings
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.rightly
+        PRODUCT_BUNDLE_IDENTIFIER: $(RIGHTLY_HOST_BUNDLE_ID)
         INFOPLIST_FILE: Rightly/Info.plist
         CODE_SIGN_ENTITLEMENTS: Rightly/Rightly.entitlements
         ENABLE_APP_SANDBOX: 'NO'
@@ -60,7 +61,7 @@ targets:
         inputFiles:
           - $(SRCROOT)/Config/com.example.rightly.action-helper.plist
         outputFiles:
-          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchAgents/com.example.rightly.action-helper.plist
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchAgents/$(RIGHTLY_HOST_BUNDLE_ID).action-helper.plist
         # The App Group setting can change independently of the input plist.
         basedOnDependencyAnalysis: false
         showEnvVars: false
@@ -68,6 +69,8 @@ targets:
           set -eu
           mkdir -p "$(dirname "$SCRIPT_OUTPUT_FILE_0")"
           cp "$SCRIPT_INPUT_FILE_0" "$SCRIPT_OUTPUT_FILE_0"
+          /usr/bin/plutil -replace Label -string "${RIGHTLY_HOST_BUNDLE_ID}.action-helper" "$SCRIPT_OUTPUT_FILE_0"
+          /usr/bin/plutil -replace AssociatedBundleIdentifiers.0 -string "$RIGHTLY_HOST_BUNDLE_ID" "$SCRIPT_OUTPUT_FILE_0"
           /usr/bin/plutil -replace MachServices -json "{\"${RIGHTLY_APP_GROUP_ID}.action-helper\":true}" "$SCRIPT_OUTPUT_FILE_0"
 
   RightlyFinderExtension:
@@ -78,7 +81,7 @@ targets:
         excludes: [Info.plist, RightlyFinderExtension.entitlements]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.rightly.finder-extension
+        PRODUCT_BUNDLE_IDENTIFIER: $(RIGHTLY_HOST_BUNDLE_ID).finder-extension
         INFOPLIST_FILE: RightlyFinderExtension/Info.plist
         CODE_SIGN_ENTITLEMENTS: RightlyFinderExtension/RightlyFinderExtension.entitlements
         APPLICATION_EXTENSION_API_ONLY: 'YES'
@@ -112,7 +115,7 @@ targets:
         excludes: [Info.plist, RightlyActionHelper.entitlements]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.rightly.action-helper
+        PRODUCT_BUNDLE_IDENTIFIER: $(RIGHTLY_HOST_BUNDLE_ID).action-helper
         INFOPLIST_FILE: RightlyActionHelper/Info.plist
         CODE_SIGN_ENTITLEMENTS: RightlyActionHelper/RightlyActionHelper.entitlements
         ENABLE_APP_SANDBOX: 'NO'

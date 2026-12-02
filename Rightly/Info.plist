@@ -22,11 +22,13 @@
     <string>Rightly uses Apple Events when you test an AppleScript action that controls another app.</string>
     <key>RightlyAppGroupID</key>
     <string>$(RIGHTLY_APP_GROUP_ID)</string>
+    <key>RightlyHostBundleID</key>
+    <string>$(RIGHTLY_HOST_BUNDLE_ID)</string>
     <key>UTExportedTypeDeclarations</key>
     <array>
         <dict>
             <key>UTTypeIdentifier</key>
-            <string>com.example.rightly.menu-layout-item</string>
+            <string>$(RIGHTLY_HOST_BUNDLE_ID).menu-layout-item</string>
             <key>UTTypeConformsTo</key>
             <array><string>public.data</string></array>
         </dict>

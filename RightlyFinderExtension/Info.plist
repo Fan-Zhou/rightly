@@ -25,5 +25,7 @@
     </dict>
     <key>RightlyAppGroupID</key>
     <string>$(RIGHTLY_APP_GROUP_ID)</string>
+    <key>RightlyHostBundleID</key>
+    <string>$(RIGHTLY_HOST_BUNDLE_ID)</string>
 </dict>
 </plist>
