@@ -5,6 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct GeneralStatusView: View {
+    @EnvironmentObject private var updates: HostUpdates
     @ObservedObject var model: HostWorkbenchModel
     @ObservedObject var diagnostics: HostDiagnostics
     @State private var importRequest: ConfigImportRequest?
@@ -25,7 +26,8 @@ struct GeneralStatusView: View {
                         if let ping = diagnostics.helperPing {
                             Text(.init("general.helper.version", defaultValue: "Version \(ping.version) (\(ping.build)), PID \(String(ping.pid))"))
                                 .foregroundStyle(.secondary)
-                        } else if let error = diagnostics.helperError {
+                        }
+                        if let error = diagnostics.helperError {
                             Text(verbatim: error).foregroundStyle(.secondary)
                         } else if diagnostics.checkingHelper {
                             Text(.init("general.helper.pinging", defaultValue: "Checking connection…"))
@@ -50,13 +52,15 @@ struct GeneralStatusView: View {
                     }
                 }
                 LabeledContent {
-                    Button(action: restartFinder) {
-                        Text(.init("general.finder.restart", defaultValue: "Restart Finder"))
-                    }
-                    .disabled(diagnostics.restartingFinder)
+                    FinderRefreshButton(diagnostics: diagnostics)
                 } label: {
                     Text(.init("general.finder.refresh", defaultValue: "Finder menu refresh"))
                     Text(.init("general.finder.refreshHint", defaultValue: "If the menu looks out of date, restart Finder after any file operations finish."))
+                }
+                LabeledContent {
+                    CheckForUpdatesButton(updates: updates)
+                } label: {
+                    Text(.init("updates.title", defaultValue: "Software Updates"))
                 }
             } header: {
                 Text(.init("general.status", defaultValue: "Status"))
@@ -215,12 +219,6 @@ struct GeneralStatusView: View {
 
     private func perform(_ action: () throws -> Void) {
         do { try action() } catch { operationError = error.localizedDescription }
-    }
-
-    private func restartFinder() {
-        Task {
-            do { try await diagnostics.restartFinder() } catch { operationError = error.localizedDescription }
-        }
     }
 }
 

@@ -19,11 +19,15 @@ struct OnboardingView: View {
                     LabeledContent {
                         HStack {
                             HelperHealthStatus(diagnostics: diagnostics)
-                            if diagnostics.helperPing == nil {
+                            if diagnostics.helperPing == nil || diagnostics.helperVersionMismatch {
                                 Button {
                                     Task { await diagnostics.refresh(retryRegistration: true) }
                                 } label: {
-                                    Text(.init("setup.helper.retry", defaultValue: "Retry"))
+                                    if diagnostics.helperVersionMismatch {
+                                        Text(.init("setup.helper.repair", defaultValue: "Repair Action Helper"))
+                                    } else {
+                                        Text(.init("setup.helper.retry", defaultValue: "Retry"))
+                                    }
                                 }
                                 .disabled(diagnostics.checkingHelper)
                             }
@@ -97,7 +101,9 @@ struct HelperHealthStatus: View {
     @ObservedObject var diagnostics: HostDiagnostics
 
     var body: some View {
-        if diagnostics.helperPing != nil {
+        if diagnostics.helperVersionMismatch {
+            Text(.init("status.helper.versionMismatch", defaultValue: "Version mismatch"))
+        } else if diagnostics.helperPing != nil {
             Label {
                 Text(.init("status.helper.ready", defaultValue: "Ready"))
             } icon: {
