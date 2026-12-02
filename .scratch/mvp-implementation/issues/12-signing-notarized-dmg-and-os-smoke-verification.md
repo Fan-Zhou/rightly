@@ -43,4 +43,5 @@ Decisions: [08-distribution-signing-and-auto-update.md](../../finder-context-men
 
 - 2026-12-02：`671f028` 实现 Universal DMG 发布脚本、Developer ID 签名与公证流程、Sparkle 签名 appcast 和 SHA-256 生成，以及 Homebrew Cask 模板。发布参数、产物和安装验证步骤见 [Sparkle 发布文档](../../../docs/sparkle-updates.md)。
 - 集成分支在 macOS 27.2.1、Xcode 27.0 上通过 `bash -n Scripts/release.sh`、`ruby -c Casks/rightly.rb` 和 `Scripts/release.sh --dry-run`。Dry run 验证了归档中 Host App、Finder Extension、Action Helper 和 Sparkle 组件包含 `arm64` 与 `x86_64`，并校验了应用标识、App Group 和 Helper LaunchAgent。生成的 `Rightly-0.1.0-unsigned.dmg` 为 2,514,782 字节，低于 10,000,000 字节上限。归档提示 Host App 和 Action Helper 未设置 App Category。
+- 2026-12-03：最终集成提交 `ad065e5` 在 macOS 27.2.1 arm64、Xcode 27.0 上通过 53 个自动化测试（45 个 RightlyCore、5 个 Finder Extension、1 个 Action Helper、2 个 Host App）。`Rightly` scheme 的未签名 Debug 构建成功，并确认构建产物嵌入 Finder Extension、Action Helper 和 Helper LaunchAgent。菜单解析和 AppKit 渲染基准记录于 [Ticket 06](06-finder-extension-appkit-and-ipc.md)。
 - Developer ID 签名与 Provisioning Profile、公证与 Gatekeeper、正式 DMG 和 Sparkle 更新、Homebrew 安装卸载，以及 macOS 14 / 15+ 真机冒烟与性能测量待验收。

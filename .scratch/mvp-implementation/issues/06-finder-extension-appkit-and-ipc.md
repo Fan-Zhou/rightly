@@ -47,7 +47,7 @@ Research: [01-findersync-capabilities-and-limits.md](../../finder-context-menu/r
 ## Answer
 
 - 实现提交 `8abe5c1`、`0e82eeb`，合入集成分支的提交为 `c6d1643`。菜单从内存快照渲染，通过 `NSMenuItem.tag` 路由。为避免菜单回调读取文件元数据，Package 识别使用 URL 的目录标记与预热的扩展名集合。Darwin 通知触发后台重载配置，在主线程更新快照与 `directoryURLs`。
-- 集成分支运行 `swift test --package-path Packages/RightlyCore`，29 个测试全部通过。50 节点混合布局、1,000 次采样，菜单解析 P95 为 0.082 ms。
-- macOS 27.2.1 arm64 上运行 `xcodebuild` 的 `RightlyFinderExtensionTests` scheme，未签名构建的 3 个测试全部通过。同一 50 节点布局、1,000 次采样，包含解析的 AppKit 菜单构建 P95 为 0.232 ms。测试验证了剪贴板分流、失效菜单标签、Package 分类以及交给共享 XPC 客户端前的完整多选 URL 与容器目录。
+- 最终集成提交 `ad065e5` 运行 `swift test --package-path Packages/RightlyCore`，45 个测试全部通过。50 节点混合布局、1,000 次采样，菜单解析 P95 为 0.096 ms。
+- macOS 27.2.1 arm64 上运行 `xcodebuild` 的 `RightlyFinderExtensionTests` scheme，未签名构建的 5 个测试全部通过。同一 50 节点布局、1,000 次采样，包含解析的 AppKit 菜单构建 P95 为 0.262 ms。测试验证了剪贴板分流、失效菜单标签、Package 分类以及交给共享 XPC 客户端前的完整多选 URL 与容器目录。
 - `otool -L` 检查了扩展可执行文件及其 Debug dylib，均无 SwiftUI 依赖。扩展源码及 Objective-C 方法表中无 `requestBadgeIdentifier(for:)` 覆写。构建产物的扩展点为 `com.apple.FinderSync`，entitlements 源文件配置了 App Sandbox 与共享 App Group。
 - Ticket 12 发布冒烟仍需在正式签名应用中验证 Finder 菜单挂载、实际剪贴板写入、沙盒 XPC 派发、Darwin 通知后的热刷新以及挂载卷范围更新。
