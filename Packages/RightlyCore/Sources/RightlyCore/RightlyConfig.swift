@@ -49,12 +49,21 @@ public struct FileTemplate: Codable, Equatable, Identifiable, Sendable {
     public var `extension`: String
     public var relativePath: String
     public var isEnabled: Bool
+    public var defaultFilename: String?
 
-    public init(id: String = UUID().uuidString, name: String, extension: String, relativePath: String, isEnabled: Bool = true) {
+    public var filename: String {
+        defaultFilename ?? (`extension`.isEmpty ? name : "\(name).\(`extension`)")
+    }
+
+    public init(
+        id: String = UUID().uuidString, name: String, extension: String, relativePath: String,
+        isEnabled: Bool = true, defaultFilename: String? = nil
+    ) {
         self.id = id
         self.name = name
         self.extension = `extension`
         self.relativePath = relativePath
         self.isEnabled = isEnabled
+        self.defaultFilename = defaultFilename
     }
 }

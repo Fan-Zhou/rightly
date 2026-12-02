@@ -44,7 +44,7 @@ public struct ActionExecutionRequest: Codable, Equatable, Sendable {
         action: ActionDefinition, containerURL: URL, selectedURLs: [URL] = [],
         selectedItemMetadata: [ActionSelectionMetadata]? = nil, template: FileTemplate
     ) {
-        let filename = template.extension.isEmpty ? template.name : "\(template.name).\(template.extension)"
+        let filename = template.filename
         self.init(action: action, containerURL: containerURL, selectedURLs: selectedURLs,
                   selectedItemMetadata: selectedItemMetadata, templateRelativePath: template.relativePath,
                   templateFilename: filename)

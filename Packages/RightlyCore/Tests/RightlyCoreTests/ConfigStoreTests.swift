@@ -25,6 +25,151 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(system.darwinNotifications, [RightlyConstants.configDidChangeNotificationName])
     }
 
+    func testImportingFileTemplatePreservesBytesAndUsesItsDefaultFilename() throws {
+        let directory = try makeDirectory()
+        let system = TestSystemEnvironment()
+        let store = ConfigStore(directoryURL: directory, environment: system)
+        let original = try store.load().config
+        let source = directory.appendingPathComponent("Report.final.xlsx")
+        let bytes = Data([0, 0x50, 0x4b, 0xff, 0])
+        try bytes.write(to: source)
+
+        let updated = try store.updateFileTemplates(.add(name: "Report", filename: source.lastPathComponent,
+                                                        contents: .file(source)), replacing: original.fileTemplates)
+
+        let template = try XCTUnwrap(updated.fileTemplates.last)
+        let file = try XCTUnwrap(try store.templateFileURL(for: template.relativePath))
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        XCTAssertNotEqual(template.relativePath, source.lastPathComponent)
+        XCTAssertEqual(template.name, "Report")
+        XCTAssertEqual(template.filename, "Report.final.xlsx")
+        XCTAssertEqual(Array(updated.fileTemplates.dropLast()), original.fileTemplates)
+        XCTAssertEqual(try store.load().config, updated)
+        XCTAssertEqual(system.darwinNotifications, Array(repeating: RightlyConstants.configDidChangeNotificationName, count: 2))
+    }
+
+    func testRebindingMissingTemplateKeepsItsFinderNameAndEnabledState() throws {
+        let directory = try makeDirectory()
+        let store = ConfigStore(directoryURL: directory, environment: TestSystemEnvironment())
+        var config = try store.load().config
+        let template = FileTemplate(name: "Script", extension: "py", relativePath: "missing/code.py", isEnabled: false,
+                                    defaultFilename: "main.py")
+        config.fileTemplates.insert(template, at: 1)
+        try store.save(config)
+        XCTAssertNil(try store.templateFileURL(for: template.relativePath))
+        let source = directory.appendingPathComponent("my-script.py")
+        let bytes = Data("print('Hello')\n".utf8)
+        try bytes.write(to: source)
+
+        let updated = try store.updateFileTemplates(.rebind(id: template.id, source: source), replacing: config.fileTemplates)
+
+        var expected = template
+        expected.relativePath = updated.fileTemplates[1].relativePath
+        XCTAssertNotEqual(expected.relativePath, template.relativePath)
+        XCTAssertEqual(updated.fileTemplates[1], expected)
+        let file = try XCTUnwrap(try store.templateFileURL(for: expected.relativePath))
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        let request = ActionExecutionRequest(action: .newFile, containerURL: directory, template: expected)
+        XCTAssertEqual(request.templateFilename, "main.py")
+        XCTAssertEqual(try store.load().config, updated)
+    }
+
+    func testDeletingTemplateKeepsTheFileUntilTheLastReferenceIsRemoved() throws {
+        let directory = try makeDirectory()
+        let store = ConfigStore(directoryURL: directory, environment: TestSystemEnvironment())
+        var config = try store.load().config
+        let template = try XCTUnwrap(config.fileTemplates.first)
+        let shared = FileTemplate(name: "Other text", extension: "txt", relativePath: template.relativePath)
+        config.fileTemplates.append(shared)
+        try store.save(config)
+
+        let remaining = try store.updateFileTemplates(.delete(id: template.id), replacing: config.fileTemplates)
+
+        XCTAssertEqual(remaining.fileTemplates.map(\.id), ["markdown", shared.id])
+        XCTAssertNotNil(try store.templateFileURL(for: shared.relativePath))
+
+        let updated = try store.updateFileTemplates(.delete(id: shared.id), replacing: remaining.fileTemplates)
+
+        XCTAssertEqual(updated.fileTemplates.map(\.id), ["markdown"])
+        XCTAssertNil(try store.templateFileURL(for: shared.relativePath))
+        XCTAssertEqual(try store.load().config, updated)
+    }
+
+    func testTemplateMetadataControlsFinderNameAndOrderWithoutRenamingTheFile() throws {
+        let directory = try makeDirectory()
+        let system = TestSystemEnvironment()
+        let store = ConfigStore(directoryURL: directory, environment: system)
+        let config = try store.load().config
+        let created = try store.updateFileTemplates(.add(name: "Python", filename: "example.py", contents: .text("# 初始内容\n")),
+                                                    replacing: config.fileTemplates)
+        let template = try XCTUnwrap(created.fileTemplates.last)
+        let edited = try store.updateFileTemplates(.edit(id: template.id, name: "Python script", filename: "script.py"),
+                                                   replacing: created.fileTemplates)
+        let disabled = try store.updateFileTemplates(.setEnabled(id: template.id, false), replacing: edited.fileTemplates)
+        let reordered = try store.updateFileTemplates(.reorder([2, 0, 1]), replacing: disabled.fileTemplates)
+
+        XCTAssertEqual(reordered.fileTemplates.map(\.id), [template.id, "plainText", "markdown"])
+        let editedTemplate = try XCTUnwrap(reordered.fileTemplates.first)
+        XCTAssertEqual(editedTemplate.name, "Python script")
+        XCTAssertEqual(editedTemplate.filename, "script.py")
+        XCTAssertFalse(editedTemplate.isEnabled)
+        XCTAssertEqual(editedTemplate.relativePath, template.relativePath)
+        let file = try XCTUnwrap(try store.templateFileURL(for: template.relativePath))
+        XCTAssertEqual(try Data(contentsOf: file), Data("# 初始内容\n".utf8))
+        XCTAssertEqual(ActionExecutionRequest(action: .newFile, containerURL: directory, template: editedTemplate)
+            .templateFilename, "script.py")
+        XCTAssertEqual(try store.load().config, reordered)
+        XCTAssertEqual(system.darwinNotifications, Array(repeating: RightlyConstants.configDidChangeNotificationName, count: 5))
+    }
+
+    func testFailedConfigWriteRestoresDeletedFileAndDiscardsNewCopy() throws {
+        try XCTSkipIf(geteuid() == 0, "Root can write to the read-only config directory.")
+        let directory = try makeDirectory()
+        let system = TestSystemEnvironment()
+        let store = ConfigStore(directoryURL: directory, environment: system)
+        let config = try store.load().config
+        let template = try XCTUnwrap(config.fileTemplates.first)
+        let originalFile = try XCTUnwrap(try store.templateFileURL(for: template.relativePath))
+        let bytes = Data("custom seed contents\n".utf8)
+        try bytes.write(to: originalFile)
+        let originalContents = try FileManager.default.contentsOfDirectory(atPath: store.templatesDirectoryURL.path).sorted()
+        let originalConfig = try store.exportJSON()
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path) }
+
+        XCTAssertThrowsError(try store.updateFileTemplates(.delete(id: template.id), replacing: config.fileTemplates))
+        XCTAssertThrowsError(try store.updateFileTemplates(.add(name: "Python", filename: "example.py", contents: .text("")),
+                                                            replacing: config.fileTemplates))
+
+        XCTAssertEqual(try store.exportJSON(), originalConfig)
+        XCTAssertEqual(try Data(contentsOf: originalFile), bytes)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: store.templatesDirectoryURL.path).sorted(), originalContents)
+        XCTAssertEqual(system.darwinNotifications, [RightlyConstants.configDidChangeNotificationName])
+    }
+
+    func testDeletingTemplateNeverFollowsAnOutOfContainerSymlink() throws {
+        let directory = try makeDirectory()
+        let store = ConfigStore(directoryURL: directory, environment: TestSystemEnvironment())
+        var config = try store.load().config
+        let outside = directory.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: false)
+        let outsideFile = outside.appendingPathComponent("file.txt")
+        let contents = Data("outside".utf8)
+        try contents.write(to: outsideFile)
+        let template = FileTemplate(name: "Text", extension: "txt", relativePath: "nested/file.txt")
+        config.fileTemplates.append(template)
+        try store.save(config)
+        let link = store.templatesDirectoryURL.appendingPathComponent("nested", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+
+        let updated = try store.updateFileTemplates(.delete(id: template.id), replacing: config.fileTemplates)
+
+        XCTAssertEqual(updated.fileTemplates.map(\.id), ["plainText", "markdown"])
+        XCTAssertEqual(try Data(contentsOf: outsideFile), contents)
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), outside.path)
+    }
+
     func testNewerVersionRemainsReadOnlyEvenWithAnUnknownSchema() throws {
         let directory = try makeDirectory()
         let file = directory.appendingPathComponent("config.json")

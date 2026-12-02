@@ -47,6 +47,18 @@ final class HostWorkbenchModel: ObservableObject {
         }
     }
 
+    func updateFileTemplates(_ change: FileTemplateChange) throws {
+        guard let store, let config else { throw HostConfigError.containerUnavailable }
+        do {
+            try writeConfiguration {
+                self.config = try store.updateFileTemplates(change, replacing: config.fileTemplates)
+            }
+        } catch FileTemplateError.configurationChanged {
+            loadConfiguration()
+            throw FileTemplateError.configurationChanged
+        }
+    }
+
     func commitImport(_ review: ConfigImportReview) throws {
         guard let store else { throw HostConfigError.containerUnavailable }
         try writeConfiguration {

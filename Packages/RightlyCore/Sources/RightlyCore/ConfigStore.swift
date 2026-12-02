@@ -36,10 +36,7 @@ public struct ConfigStore {
 
     public func save(_ config: RightlyConfig) throws {
         try withWriteLock {
-            if let existing = try ConfigFile.read(in: directoryURL) {
-                try requireCurrentVersion(ConfigFile.version(of: existing))
-                _ = try ConfigFile.decode(existing)
-            }
+            _ = try readCurrentConfig()
             try requireCurrentVersion(config.schemaVersion)
             try validateTemplatePaths(in: config)
             try write(config)
@@ -101,6 +98,13 @@ public struct ConfigStore {
         try TemplatePath.fileURL(for: relativePath, in: templatesDirectoryURL)
     }
 
+    public func prepareTemplatesDirectory() throws -> URL {
+        try withWriteLock {
+            try ensureTemplatesDirectory()
+            return templatesDirectoryURL
+        }
+    }
+
     /// Use after changes limited to template files. ConfigStore posts this automatically after config writes.
     public func notifyConfigurationChanged() {
         environment.postDarwinNotification(RightlyConstants.configDidChangeNotificationName)
@@ -159,9 +163,7 @@ public struct ConfigStore {
             .init(id: "plainText", name: "Untitled", extension: "txt", relativePath: "Untitled.txt"),
             .init(id: "markdown", name: "Untitled", extension: "md", relativePath: "Untitled.md"),
         ]
-        if try !TemplatePath.hasType(S_IFDIR, at: templatesDirectoryURL, relativePath: "Templates") {
-            try FileManager.default.createDirectory(at: templatesDirectoryURL, withIntermediateDirectories: false)
-        }
+        try ensureTemplatesDirectory()
         for template in config.fileTemplates where try templateFileURL(for: template.relativePath) == nil {
             let url = templatesDirectoryURL.appendingPathComponent(template.relativePath, isDirectory: false)
             try Data().write(to: url, options: .withoutOverwriting)
@@ -169,11 +171,23 @@ public struct ConfigStore {
         return config
     }
 
-    private func write(_ config: RightlyConfig) throws {
+    func ensureTemplatesDirectory() throws {
+        if try !TemplatePath.hasType(S_IFDIR, at: templatesDirectoryURL, relativePath: "Templates") {
+            try FileManager.default.createDirectory(at: templatesDirectoryURL, withIntermediateDirectories: false)
+        }
+    }
+
+    func readCurrentConfig() throws -> RightlyConfig? {
+        guard let data = try ConfigFile.read(in: directoryURL) else { return nil }
+        try requireCurrentVersion(ConfigFile.version(of: data))
+        return try ConfigFile.decode(data)
+    }
+
+    func write(_ config: RightlyConfig) throws {
         try ConfigFile.encode(config).write(to: ConfigFile.url(in: directoryURL), options: .atomic)
     }
 
-    private func withWriteLock<T>(_ work: () throws -> T) throws -> T {
+    func withWriteLock<T>(_ work: () throws -> T) throws -> T {
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         // Lock the directory, which keeps its inode when the config file is atomically replaced.
         guard let directory = directoryURL.withUnsafeFileSystemRepresentation({ opendir($0) }) else {
