@@ -1,6 +1,6 @@
 # 01. 搭建 XcodeGen 三目标工程与 RightlyCore SwiftPM 骨架
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: none
 Spec: [spec.md](../../finder-context-menu/spec.md)
 ADR: [0001-lightweight-process-and-ipc-architecture.md](../../../docs/adr/0001-lightweight-process-and-ipc-architecture.md)
@@ -25,14 +25,20 @@ ADR: [0001-lightweight-process-and-ipc-architecture.md](../../../docs/adr/0001-l
 
 ## Acceptance Criteria
 
-- [ ] `swift test --package-path Packages/RightlyCore` 在本机直接通过（含初始冒烟测试）。
-- [ ] `xcodegen generate` 无警告生成 `Rightly.xcodeproj`，且三个目标的依赖、嵌入路径、App Group 标识与沙盒开关符合 ADR 0001：
+- [x] `swift test --package-path Packages/RightlyCore` 在本机直接通过（含初始冒烟测试）。
+- [x] `xcodegen generate` 无警告生成 `Rightly.xcodeproj`，且三个目标的依赖、嵌入路径、App Group 标识与沙盒开关符合 ADR 0001：
   - **Host App**：`com.apple.security.app-sandbox = false`
   - **Finder Extension**：`com.apple.security.app-sandbox = true`，仅依赖 AppKit / Foundation / FinderSync / `RightlyCore`
   - **Action Helper**：`com.apple.security.app-sandbox = false`，LaunchAgent plist 含 `MachServices` 且不含 `RunAtLoad = true`
-- [ ] `xcodebuild -project Rightly.xcodeproj -scheme Rightly -configuration Debug CODE_SIGNING_ALLOWED=NO build` 可成功编译三个目标并正确打包嵌入目录结构。
+- [x] `xcodebuild -project Rightly.xcodeproj -scheme Rightly -configuration Debug CODE_SIGNING_ALLOWED=NO build` 可成功编译三个目标并正确打包嵌入目录结构。
 
 ## Verification
 
 - 运行 `swift test --package-path Packages/RightlyCore`。
 - 运行 `xcodegen generate` 并执行 `xcodebuild ... build`，检查产出的 `Rightly.app` 内部 `Contents/PlugIns/RightlyFinderExtension.appex` 与 `Contents/Library/LaunchAgents/*.plist` 结构正确。
+
+## Answer
+
+- 实现提交 `7384e44`。`make test` 通过 2 个 RightlyCore 测试，XcodeGen 无警告生成工程，三个目标均通过无签名构建。
+- `make smoke` 产出同时包含 `arm64` 与 `x86_64` 的三个二进制。已检查 Finder Extension、Action Helper 和 LaunchAgent plist 的嵌入路径，确认 plist 声明 `MachServices` 且无 `RunAtLoad`。临时签名构建也验证了自定义 App Group 已写入签名权限和元数据。
+- Xcode 构建报告未链接 AppIntents.framework 并跳过元数据提取，构建成功。
