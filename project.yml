@@ -82,6 +82,21 @@ targets:
       - sdk: Foundation.framework
       - sdk: FinderSync.framework
 
+  RightlyFinderExtensionTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/RightlyFinderExtensionTests
+      - path: RightlyFinderExtension/FinderMenu.swift
+      - path: RightlyFinderExtension/FinderMenuSnapshot.swift
+      - path: RightlyFinderExtension/FinderMenu.xcstrings
+      - path: Packages/RightlyCore/Tests/RightlyCoreTests/MixedMenuFixture.swift
+    settings:
+      GENERATE_INFOPLIST_FILE: 'YES'
+      PRODUCT_BUNDLE_IDENTIFIER: com.example.rightly.finder-extension-tests
+    dependencies:
+      - package: RightlyCore
+
   RightlyActionHelper:
     type: application
     platform: macOS
@@ -112,6 +127,14 @@ targets:
       - package: RightlyCore
 
 schemes:
+  RightlyFinderExtensionTests:
+    build:
+      targets:
+        RightlyFinderExtension: all
+        RightlyFinderExtensionTests: [test]
+    test:
+      targets:
+        - RightlyFinderExtensionTests
   Rightly:
     build:
       targets:
