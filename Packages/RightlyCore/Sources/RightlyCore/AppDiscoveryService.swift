@@ -26,6 +26,10 @@ public struct AppDiscoveryService {
         Self.terminalIdentifiers.compactMap(installedApp)
     }
 
+    public func officialTerminals() -> [AppReference] {
+        Self.terminalIdentifiers.map { installedApp($0) ?? AppReference(bundleIdentifier: $0) }
+    }
+
     public func discoverEditors() -> [AppReference] {
         Self.editorCandidates.compactMap { firstInstalledApp(in: $0.bundleIdentifiers) }
     }

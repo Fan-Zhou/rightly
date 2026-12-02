@@ -1,0 +1,80 @@
+import AppKit
+import RightlyCore
+
+@MainActor
+final class HostWorkbenchModel: ObservableObject {
+    @Published private(set) var config: RightlyConfig?
+    @Published private(set) var configState: ConfigLoadResult.State?
+    @Published private(set) var configError: String?
+
+    let diagnostics = HostDiagnostics()
+    let store: ConfigStore?
+
+    var canEditConfig: Bool {
+        config != nil && !isConfigReadOnly
+    }
+
+    var isConfigReadOnly: Bool {
+        if case .newerVersion = configState { return true }
+        return false
+    }
+
+    init() {
+        store = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: RightlyConstants.appGroupID)
+            .map { ConfigStore(directoryURL: $0) }
+    }
+
+    func loadConfiguration() {
+        do {
+            guard let store else { throw HostConfigError.containerUnavailable }
+            let result = try store.load()
+            config = result.config
+            if result.state != .ready || !isShowingRecovery {
+                configState = result.state
+            }
+            configError = nil
+        } catch {
+            config = nil
+            configError = error.localizedDescription
+        }
+    }
+
+    func saveConfiguration(_ candidate: RightlyConfig) throws {
+        guard let store else { throw HostConfigError.containerUnavailable }
+        try writeConfiguration {
+            try store.save(candidate)
+            config = candidate
+        }
+    }
+
+    func commitImport(_ review: ConfigImportReview) throws {
+        guard let store else { throw HostConfigError.containerUnavailable }
+        try writeConfiguration {
+            try store.commitImport(review)
+            config = review.config
+            configState = .ready
+        }
+    }
+
+    private var isShowingRecovery: Bool {
+        if case .recovered = configState { return true }
+        return false
+    }
+
+    private func writeConfiguration(_ write: () throws -> Void) throws {
+        do {
+            try write()
+        } catch let error as ConfigStoreError {
+            if case .newerSchemaVersion = error { loadConfiguration() }
+            throw error
+        }
+    }
+}
+
+private enum HostConfigError: LocalizedError {
+    case containerUnavailable
+
+    var errorDescription: String? {
+        String(localized: "config.containerUnavailable", defaultValue: "Rightly could not access its shared configuration folder.")
+    }
+}

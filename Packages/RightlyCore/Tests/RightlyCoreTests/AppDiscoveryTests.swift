@@ -3,6 +3,17 @@ import RightlyCore
 import XCTest
 
 final class AppDiscoveryTests: XCTestCase {
+    func testTerminalPickerOffersAllOfficialTerminalsEvenWhenSomeAreMissing() {
+        let discovery = AppDiscoveryService(environment: TestSystemEnvironment(installed: ["com.cmuxterm.app"]))
+
+        XCTAssertEqual(discovery.officialTerminals(), [
+            .init(bundleIdentifier: "com.mitchellh.ghostty"),
+            .init(bundleIdentifier: "com.cmuxterm.app", lastKnownPath: "/Applications/com.cmuxterm.app.app"),
+            .init(bundleIdentifier: "dev.warp.Warp-Stable"),
+            .terminal,
+        ])
+    }
+
     func testDefaultLayoutUsesOneRootSlotForUpToThreeEditors() throws {
         let cases: [(installed: [String], terminal: String, editors: [String])] = [
             (["com.todesktop.230313mzl4w4u92", "dev.zed.Zed"], "com.apple.Terminal", []),
