@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct FileTemplatesView: View {
     @ObservedObject var model: HostWorkbenchModel
     @State private var selection: String?
+    @FocusState private var listFocused: Bool
     @State private var availableFiles: [String: URL] = [:]
     @State private var editor: FileTemplateEditor.Mode?
     @State private var pendingDeletion: FileTemplate?
@@ -47,7 +48,7 @@ struct FileTemplatesView: View {
         }
         .onChange(of: templates, initial: true) { _, updated in
             if let selection, !updated.contains(where: { $0.id == selection }) {
-                self.selection = nil
+                self.selection = updated.first?.id
             }
             refreshFiles()
         }
@@ -87,6 +88,12 @@ struct FileTemplatesView: View {
             .onMove(perform: move)
         }
         .listStyle(.inset(alternatesRowBackgrounds: true))
+        .focused($listFocused)
+        .accessibilityLabel("File Templates")
+        .accessibilityHint("Use the arrow keys to select templates, Option–Up or Option–Down to reorder, Space to toggle, and Command–Delete to remove.")
+        .onChange(of: listFocused) { _, focused in
+            if focused && selection == nil { selection = templates.first?.id }
+        }
         .onKeyPress(keys: [.upArrow, .downArrow, .space, .delete, .deleteForward], phases: .down, action: handleKey)
         .overlay {
             if templates.isEmpty, model.config != nil {
@@ -121,7 +128,7 @@ struct FileTemplatesView: View {
                     Label("Template File Missing", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption.weight(.semibold))
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.primary, .orange)
+                        .foregroundStyle(.primary, Color(nsColor: .systemOrange))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -141,6 +148,19 @@ struct FileTemplatesView: View {
             }
             .buttonStyle(.borderless)
             .help("Edit Template…")
+            .accessibilityLabel("Edit \(template.name)")
+            .disabled(!model.canEditConfig)
+
+            Menu {
+                templateActions(template)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Actions for \(template.name)")
+            .accessibilityHint("Opens commands for moving or deleting this template")
             .disabled(!model.canEditConfig)
 
             Toggle("Enable \(template.name) (\(template.filename))", isOn: Binding(
@@ -150,19 +170,29 @@ struct FileTemplatesView: View {
             .labelsHidden()
             .toggleStyle(.switch)
             .controlSize(.small)
+            .accessibilityHint("Controls whether this template appears in Finder")
             .disabled(!model.canEditConfig)
         }
         .padding(.vertical, 5)
-        .contextMenu {
-            Button("Delete Template…", role: .destructive) {
-                confirmDeletion(of: template)
-            }
-            .disabled(!model.canEditConfig)
+        .contextMenu { templateActions(template) }
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func templateActions(_ template: FileTemplate) -> some View {
+        if let index = templates.firstIndex(where: { $0.id == template.id }) {
+            Button("Move Up", systemImage: "arrow.up") { moveTemplate(at: index, by: -1) }
+                .disabled(index == templates.startIndex)
+            Button("Move Down", systemImage: "arrow.down") { moveTemplate(at: index, by: 1) }
+                .disabled(index + 1 == templates.endIndex)
         }
+        Divider()
+        Button("Delete Template…", role: .destructive) { confirmDeletion(of: template) }
+            .disabled(!model.canEditConfig)
     }
 
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
-        guard model.canEditConfig, editor == nil, !showingDeletion, errorMessage == nil,
+        guard listFocused, model.canEditConfig, editor == nil, !showingDeletion, errorMessage == nil,
               let index = templates.firstIndex(where: { $0.id == selection }) else { return .ignored }
         let template = templates[index]
         let modifiers = press.modifiers.subtracting([.capsLock, .numericPad])

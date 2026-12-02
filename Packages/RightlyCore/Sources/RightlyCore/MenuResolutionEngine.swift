@@ -11,6 +11,17 @@ public enum ResolvedMenuTitle: Equatable, Sendable {
             self = .literal(properties.id)
         }
     }
+
+    public func render(localize: (String) -> String) -> String {
+        switch self {
+        case .literal(let title): title
+        case .localizationKey(let key): localize(key)
+        }
+    }
+}
+
+extension MenuNode {
+    public var resolvedTitle: ResolvedMenuTitle { ResolvedMenuTitle(properties) }
 }
 
 public enum ResolvedMenuNode: Equatable, Sendable {
@@ -56,9 +67,10 @@ public enum MenuResolutionEngine {
         }
 
         func resolveAction(
-            _ properties: MenuItemProperties, definition: ActionDefinition, depth: Int
+            _ node: MenuNode, definition: ActionDefinition, depth: Int
         ) -> ResolvedMenuNode? {
-            let title = ResolvedMenuTitle(properties)
+            let properties = node.properties
+            let title = node.resolvedTitle
             guard definition == .newFile else {
                 return action(properties, definition: definition, title: title, icon: properties.icon)
             }
@@ -84,13 +96,13 @@ public enum MenuResolutionEngine {
                 let visible: ResolvedMenuNode
                 switch node {
                 case let .action(_, definition):
-                    guard let action = resolveAction(properties, definition: definition, depth: depth) else { continue }
+                    guard let action = resolveAction(node, definition: definition, depth: depth) else { continue }
                     visible = action
                 case let .group(_, children):
                     guard depth < maximumSubmenuDepth else { continue }
                     let visibleChildren = resolveLevel(children, depth: depth + 1)
                     guard !visibleChildren.isEmpty else { continue }
-                    visible = .group(title: ResolvedMenuTitle(properties), icon: properties.icon, children: visibleChildren)
+                    visible = .group(title: node.resolvedTitle, icon: properties.icon, children: visibleChildren)
                 case .separator:
                     pendingSeparator = !resolved.isEmpty
                     continue

@@ -1,0 +1,310 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Choose a regular file to use as a template.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a regular file to use as a template."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择普通文件作为模板。"
+          }
+        }
+      }
+    },
+    "Choose a single item or open the menu from the directory background.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a single item or open the menu from the directory background."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择单个项目，或在文件夹空白处打开菜单。"
+          }
+        }
+      }
+    },
+    "Enter a display name for the template.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a display name for the template."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入模板的显示名称。"
+          }
+        }
+      }
+    },
+    "Enter a valid filename without a folder path.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid filename without a folder path."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入有效的文件名，不要包含文件夹路径。"
+          }
+        }
+      }
+    },
+    "Invalid template path: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid template path: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模板路径无效：%@"
+          }
+        }
+      }
+    },
+    "No File Template was specified.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No File Template was specified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未指定文件模板。"
+          }
+        }
+      }
+    },
+    "Rightly could not migrate configuration schema version %lld.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rightly could not migrate configuration schema version %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rightly 无法迁移第 %lld 版配置格式。"
+          }
+        }
+      }
+    },
+    "Rightly could not restore the template files after the change failed. Check the Templates folder for %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rightly could not restore the template files after the change failed. Check the Templates folder for %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改失败后，Rightly 无法恢复模板文件。请在 Templates 文件夹中查找 %@。"
+          }
+        }
+      }
+    },
+    "The Action Helper connection was closed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Action Helper connection was closed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与操作助手的连接已关闭。"
+          }
+        }
+      }
+    },
+    "The Action Helper did not respond to the health check.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Action Helper did not respond to the health check."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作助手未响应连接检查。"
+          }
+        }
+      }
+    },
+    "The action exited with code %d.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The action exited with code %d."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动作已退出，退出码为 %d。"
+          }
+        }
+      }
+    },
+    "The action requires local file URLs.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The action requires local file URLs."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此动作要求使用本地文件 URL。"
+          }
+        }
+      }
+    },
+    "The action timed out.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The action timed out."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动作已超时。"
+          }
+        }
+      }
+    },
+    "The application %@ was not found.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The application %@ was not found."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到应用 %@。"
+          }
+        }
+      }
+    },
+    "The configuration file is not valid JSON.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The configuration file is not valid JSON."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置文件不是有效的 JSON。"
+          }
+        }
+      }
+    },
+    "The configuration has an invalid schema version (%lld).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The configuration has an invalid schema version (%lld)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置格式版本无效（%lld）。"
+          }
+        }
+      }
+    },
+    "The template file is available again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The template file is available again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模板文件已恢复可用。"
+          }
+        }
+      }
+    },
+    "The template list changed. Review the updated list and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The template list changed. Review the updated list and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模板列表已更改。请检查更新后的列表，然后重试。"
+          }
+        }
+      }
+    },
+    "Update Rightly to use configuration schema version %lld.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Rightly to use configuration schema version %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请更新 Rightly，以使用第 %lld 版配置格式。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

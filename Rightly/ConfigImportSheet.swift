@@ -27,14 +27,16 @@ struct ConfigImportSheet: View {
                 Label {
                     Text(.init("config.review.scripts", defaultValue: "Review imported Custom Actions"))
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(Color(nsColor: .systemOrange))
                 }
                 .font(.headline)
                 Text(.init("config.review.risk", defaultValue: "Custom Actions can run scripts with your user permissions. Only enable scripts from sources you trust and whose code you have reviewed."))
+                let layout = MenuLayoutEditor(request.review.config.menuLayout)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(request.review.customActions.indices, id: \.self) { index in
-                            Text(verbatim: request.review.customActions[index].name)
+                            let action = request.review.customActions[index]
+                            Text(verbatim: layout.item(action.id)?.displayTitle ?? action.name)
                                 .textSelection(.enabled)
                         }
                     }
@@ -54,7 +56,7 @@ struct ConfigImportSheet: View {
             }
             if let importError {
                 Label { Text(verbatim: importError) } icon: { Image(systemName: "exclamationmark.circle") }
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color(nsColor: .systemRed))
             }
             HStack {
                 Spacer()

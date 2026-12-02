@@ -28,7 +28,7 @@ struct ScriptTestRunner: View {
                     .disabled(testURLs.isEmpty || isRunning)
             }
             if let first = testURLs.first {
-                Text(testURLs.count == 1 ? first.lastPathComponent : String(localized: "\(testURLs.count) items selected"))
+                Text(verbatim: testURLs.count == 1 ? first.lastPathComponent : String(localized: "\(testURLs.count) items selected"))
                     .lineLimit(1)
                     .help(testURLs.map(\.path).joined(separator: "\n"))
             } else {
@@ -96,8 +96,8 @@ struct ScriptTestRunner: View {
             if let error = result.errorMessage {
                 Text(verbatim: error).foregroundStyle(.secondary)
             }
-            output("stdout", result.stdout)
-            output("stderr", result.stderr)
+            output("Standard Output", result.stdout)
+            output("Standard Error", result.stderr)
         }
         .font(.caption)
         .padding(10)
@@ -105,9 +105,9 @@ struct ScriptTestRunner: View {
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
     }
 
-    private func output(_ title: String, _ value: String) -> some View {
+    private func output(_ title: LocalizedStringKey, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(verbatim: title).fontWeight(.semibold)
+            Text(title).fontWeight(.semibold)
             if value.isEmpty {
                 Text("No output").foregroundStyle(.secondary)
             } else {

@@ -28,7 +28,7 @@ final class ActionHelperService: NSObject, NSXPCListenerDelegate, ActionHelperXP
             if let request = try? JSONDecoder().decode(ActionExecutionRequest.self, from: payload) {
                 result = await executor.execute(request)
             } else {
-                result = .init(success: false, errorMessage: "The Action Helper could not decode the request.")
+                result = .init(success: false, errorMessage: String(localized: "The Action Helper could not decode the request."))
             }
             // ActionExecutionResult contains only JSON-encodable scalars.
             let encoded = (try? JSONEncoder().encode(result)) ?? Data()

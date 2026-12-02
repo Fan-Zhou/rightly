@@ -27,17 +27,17 @@ public enum FileTemplateError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .configurationChanged:
-            String(localized: "The template list changed. Review the updated list and try again.")
+            String(localized: "The template list changed. Review the updated list and try again.", bundle: .module)
         case .invalidName:
-            String(localized: "Enter a display name for the template.")
+            String(localized: "Enter a display name for the template.", bundle: .module)
         case .invalidFilename:
-            String(localized: "Enter a valid filename without a folder path.")
+            String(localized: "Enter a valid filename without a folder path.", bundle: .module)
         case .invalidSource:
-            String(localized: "Choose a regular file to use as a template.")
+            String(localized: "Choose a regular file to use as a template.", bundle: .module)
         case .templateAlreadyAvailable:
-            String(localized: "The template file is available again.")
+            String(localized: "The template file is available again.", bundle: .module)
         case let .rollbackFailed(path):
-            String(localized: "Rightly could not restore the template files after the change failed. Check the Templates folder for \(path).")
+            String(localized: "Rightly could not restore the template files after the change failed. Check the Templates folder for \(path).", bundle: .module)
         }
     }
 }

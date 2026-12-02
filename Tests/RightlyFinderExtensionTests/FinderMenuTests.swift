@@ -6,6 +6,35 @@ import XCTest
 final class FinderMenuTests: XCTestCase {
     private let action = NSSelectorFromString("performMenuAction:")
 
+    func testNativeMenuLocalizesDefaultsAndKeepsRenamedTitlesAndTemplateNames() throws {
+        let container = URL(fileURLWithPath: "/Work", isDirectory: true)
+        let config = RightlyConfig(menuLayout: [
+            .group(.init(id: "group", localizationKey: "menu.openInEditor"), children: [
+                .action(.init(id: "renamed", localizationKey: "menu.copyPath", customTitle: "My Copy Action"),
+                        definition: .copyPath()),
+                .action(.init(id: "default", localizationKey: "menu.copyPath"), definition: .copyPath()),
+            ]),
+            .action(.init(id: "newFile", localizationKey: "menu.newFile"), definition: .newFile),
+        ], fileTemplates: [
+            .init(name: "Project Note", extension: "txt", relativePath: "Note.txt"),
+            .init(name: "我的模板", extension: "md", relativePath: "Template.md"),
+        ])
+        let bundle = Bundle(for: FinderMenuTests.self)
+
+        for (language, group, copy, newFile) in [
+            ("en", "Open in Editor", "Copy Path", "New File"),
+            ("zh-Hans", "在编辑器中打开", "复制路径", "新建文件"),
+        ] {
+            let localized = try XCTUnwrap(bundle.url(forResource: language, withExtension: "lproj").flatMap(Bundle.init(url:)))
+            let snapshot = FinderMenuSnapshot(config: config, bundle: localized)
+            let menu = try XCTUnwrap(FinderMenu().build(.contextualMenuForContainer, targetedURL: container,
+                                                        selectedURLs: [], snapshot: snapshot, action: action))
+            XCTAssertEqual(menu.items.map(\.title), [group, newFile])
+            XCTAssertEqual(menu.items.first?.submenu?.items.map(\.title), ["My Copy Action", copy])
+            XCTAssertEqual(menu.items.last?.submenu?.items.map(\.title), ["Project Note", "我的模板"])
+        }
+    }
+
     func testSupersededItemCannotDispatchAnActionForADifferentSelection() throws {
         let renderer = FinderMenu()
         let first = try XCTUnwrap(URL(string: "file:///Work/First.txt"))

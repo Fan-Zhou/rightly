@@ -45,7 +45,7 @@ struct FileTemplateEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(isCreating ? "New Blank Template" : "Edit File Template")
+            (isCreating ? Text("New Blank Template") : Text("Edit File Template"))
                 .font(.headline)
 
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
@@ -58,7 +58,7 @@ struct FileTemplateEditor: View {
                 GridRow {
                     if isCreating {
                         Text("File Extension")
-                        TextField("File Extension", text: $fileExtension, prompt: Text("txt"))
+                        TextField("File Extension", text: $fileExtension, prompt: Text(verbatim: "txt"))
                             .labelsHidden()
                     } else {
                         Text("Default Filename")
@@ -84,7 +84,7 @@ struct FileTemplateEditor: View {
                 Label {
                     Text(verbatim: errorMessage)
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(nsColor: .systemOrange))
                 }
                 .font(.callout)
             }
@@ -93,7 +93,7 @@ struct FileTemplateEditor: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(isCreating ? "Create Template" : "Save Changes", action: submit)
+                Button(action: submit) { isCreating ? Text("Create Template") : Text("Save Changes") }
                     .keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }

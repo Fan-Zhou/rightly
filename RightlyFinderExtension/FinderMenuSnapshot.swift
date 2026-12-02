@@ -32,7 +32,7 @@ struct FinderMenuSnapshot {
 
         func prepare(_ nodes: [MenuNode], depth: Int) {
             for node in nodes where node.isEnabled {
-                if let key = node.localizationKey, node.customTitle == nil, titles[key] == nil {
+                if case let .localizationKey(key) = node.resolvedTitle, titles[key] == nil {
                     titles[key] = bundle.localizedString(forKey: key, value: nil, table: "FinderMenu")
                 }
                 if let key = IconKey(node.icon), attemptedIcons.count < 128, attemptedIcons.insert(key).inserted {
@@ -59,10 +59,7 @@ struct FinderMenuSnapshot {
     }
 
     func title(_ title: ResolvedMenuTitle) -> String {
-        switch title {
-        case .literal(let value): return value
-        case .localizationKey(let key): return titles[key] ?? key
-        }
+        title.render { titles[$0] ?? $0 }
     }
 
     func image(_ spec: IconSpec) -> NSImage? {

@@ -14,6 +14,7 @@ struct MenuInspectorView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Inspector")
                 .font(.headline)
+                .accessibilityAddTraits(.isHeader)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
             Divider()
@@ -64,7 +65,7 @@ struct MenuInspectorView: View {
                     set: { title.wrappedValue = $0.isEmpty ? nil : $0 }
                 ), prompt: Text(verbatim: node.defaultTitle))
                 .textFieldStyle(.roundedBorder)
-                if node.definition?.isCustomAction == false, node.localizationKey != nil, node.customTitle != nil {
+                if node.definition?.isCustomAction != true, node.localizationKey != nil, node.customTitle != nil {
                     Button("Restore Default Name") { title.wrappedValue = nil }
                         .controlSize(.small)
                 }
@@ -208,11 +209,12 @@ private struct SelectionContextEditor: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Allowed File Extensions").fontWeight(.medium)
                 HStack {
-                    TextField("Allowed File Extensions", text: $extensionDraft, prompt: Text("md, txt"))
+                    TextField("Allowed File Extensions", text: $extensionDraft, prompt: Text(verbatim: "md, txt"))
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(addExtensions)
                     Button("Add", systemImage: "plus", action: addExtensions)
                         .labelStyle(.iconOnly)
+                        .accessibilityLabel("Add File Extensions")
                         .disabled(parsedExtensions.isEmpty)
                 }
                 if !rule.fileExtensions.isEmpty {

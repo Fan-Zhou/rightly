@@ -34,7 +34,16 @@ struct MenuIconPicker: View {
                 }
             }
             .accessibilityLabel("Choose Menu Icon")
+            .accessibilityValue(iconName)
             .popover(isPresented: $showingSymbols, arrowEdge: .bottom) { choices }
+        }
+    }
+
+    private var iconName: Text {
+        switch icon {
+        case .none: Text("No Icon")
+        case .appIcon: Text("Target App")
+        case .sfSymbol(let name): Text(verbatim: name)
         }
     }
 

@@ -145,9 +145,9 @@ public struct ActionExecutor {
                                                timeoutSeconds: timeout).run()
         let errorMessage: String?
         if output.timedOut {
-            errorMessage = "The action timed out."
+            errorMessage = String(localized: "The action timed out.", bundle: .module)
         } else if output.exitCode != 0 {
-            errorMessage = "The action exited with code \(output.exitCode)."
+            errorMessage = String(localized: "The action exited with code \(output.exitCode).", bundle: .module)
         } else {
             errorMessage = nil
         }
@@ -181,10 +181,10 @@ private enum ExecutionError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .missingTemplate: return "No File Template was specified."
-        case .requiresSingleSelection: return "Choose a single item or open the menu from the directory background."
-        case .invalidFileURL: return "The action requires local file URLs."
-        case .missingApplication(let identifier): return "The application \(identifier) was not found."
+        case .missingTemplate: return String(localized: "No File Template was specified.", bundle: .module)
+        case .requiresSingleSelection: return String(localized: "Choose a single item or open the menu from the directory background.", bundle: .module)
+        case .invalidFileURL: return String(localized: "The action requires local file URLs.", bundle: .module)
+        case .missingApplication(let identifier): return String(localized: "The application \(identifier) was not found.", bundle: .module)
         }
     }
 }

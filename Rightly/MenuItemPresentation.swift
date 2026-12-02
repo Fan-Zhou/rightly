@@ -16,10 +16,17 @@ extension MenuNode {
 
     var defaultTitle: String {
         if case .separator = self { return String(localized: "Separator") }
-        return localizationKey.map { Bundle.main.localizedString(forKey: $0, value: nil, table: "FinderMenu") } ?? id
+        return localizationKey.map(localizedMenuTitle) ?? id
     }
 
-    var displayTitle: String { customTitle ?? defaultTitle }
+    var displayTitle: String {
+        if case .separator = self { return defaultTitle }
+        return resolvedTitle.render(localize: localizedMenuTitle)
+    }
+}
+
+private func localizedMenuTitle(_ key: String) -> String {
+    Bundle.main.localizedString(forKey: key, value: nil, table: "FinderMenu")
 }
 
 extension ActionDefinition {

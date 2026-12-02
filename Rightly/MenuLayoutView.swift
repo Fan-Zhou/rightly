@@ -8,6 +8,8 @@ struct MenuLayoutView: View {
     @ObservedObject var model: HostWorkbenchModel
     @Binding var selection: String?
     @FocusState private var treeFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var collapsedGroups: Set<String> = []
     @State private var hoveredID: String?
     @State private var dragScope = UUID()
@@ -29,13 +31,15 @@ struct MenuLayoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Menu Layout").font(.headline)
+                Text("Menu Layout").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Menu { additions(at: .rootEnd, depth: 0) } label: {
                     Label("Add Menu Item", systemImage: "plus")
                         .labelStyle(.iconOnly)
                 }
                 .fixedSize()
+                .accessibilityLabel("Add Menu Item")
+                .accessibilityHint("Adds a top-level menu item")
                 .help("Add a top-level menu item")
                 .disabled(!model.canEditConfig)
             }
@@ -75,11 +79,17 @@ struct MenuLayoutView: View {
                 }
                 .focusable()
                 .focused($treeFocused)
-                .focusEffectDisabled()
-                .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .space, .delete],
+                .accessibilityLabel("Menu Layout")
+                .accessibilityHint("Use the arrow keys to select items, Option–Up or Option–Down to reorder, Space to toggle, and Command–Delete to remove.")
+                .onChange(of: treeFocused) { _, focused in
+                    if focused && selection == nil { selection = rows.first?.id }
+                }
+                .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .space, .delete, .deleteForward],
                             phases: [.down, .repeat], action: handleKey)
                 .onChange(of: selection) { _, id in
-                    if let id { proxy.scrollTo(id) }
+                    if let id {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { proxy.scrollTo(id) }
+                    }
                 }
             }
         }
@@ -105,18 +115,28 @@ struct MenuLayoutView: View {
                         .frame(width: 14, height: 24)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(collapsedGroups.contains(row.id) ? "Expand group" : "Collapse group")
+                .accessibilityLabel(collapsedGroups.contains(row.id)
+                                    ? Text("Expand \(row.node.displayTitle)") : Text("Collapse \(row.node.displayTitle)"))
             } else {
                 Color.clear.frame(width: 14)
             }
 
-            let title = HStack(spacing: 6) {
-                MenuItemIcon(node: row.node)
-                Text(verbatim: row.node.displayTitle).lineLimit(1)
+            let title = Button {
+                select(row.id)
+            } label: {
+                HStack(spacing: 6) {
+                    MenuItemIcon(node: row.node)
+                    Text(verbatim: row.node.displayTitle).lineLimit(1)
+                }
+                .foregroundStyle(row.node.isEnabled ? .primary : .secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .opacity(row.node.isEnabled ? 1 : 0.55)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: row.node.displayTitle))
+            .accessibilityValue(rowStatus(row))
+            .accessibilityHint("Selects this item for editing in the Inspector")
+            .accessibilityAddTraits(selected ? .isSelected : [])
 
             if model.canEditConfig {
                 title.draggable(MenuItemDrag(id: row.id, scope: dragScope))
@@ -140,11 +160,9 @@ struct MenuLayoutView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .accessibilityLabel("Menu item actions")
+            .accessibilityLabel("Actions for \(row.node.displayTitle)")
+            .accessibilityHint("Opens commands for moving or deleting this item")
             .disabled(!model.canEditConfig)
-            .opacity(hoveredID == row.id || selected ? 1 : 0)
-            .allowsHitTesting(hoveredID == row.id || selected)
-            .accessibilityHidden(hoveredID != row.id && !selected)
 
             Toggle("Enable \(row.node.displayTitle)", isOn: Binding(
                 get: { row.node.isEnabled },
@@ -153,28 +171,37 @@ struct MenuLayoutView: View {
             .toggleStyle(.switch)
             .labelsHidden()
             .controlSize(.mini)
+            .accessibilityHint("Controls whether this item can appear in Finder")
             .disabled(!model.canEditConfig)
         }
         .padding(.horizontal, 6)
         .frame(height: 28)
         .background {
             if selected {
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(treeFocused ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.13))
+                let shape = RoundedRectangle(cornerRadius: 5)
+                shape.fill(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
+                shape.strokeBorder(Color(nsColor: treeFocused ? .keyboardFocusIndicatorColor : .separatorColor),
+                                   lineWidth: contrast == .increased ? 2 : 1)
             } else if hoveredID == row.id {
                 RoundedRectangle(cornerRadius: 5).fill(.quaternary)
             }
         }
         .padding(.leading, CGFloat(row.depth) * 16)
         .contentShape(Rectangle())
-        .onTapGesture { select(row.id) }
         .onHover { inside in
             if inside { hoveredID = row.id } else if hoveredID == row.id { hoveredID = nil }
         }
         .contextMenu { rowActions(row).disabled(!model.canEditConfig) }
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityElement(children: .contain)
         .modifier(MenuDropTarget(destination: row.node.groupChildren != nil ? .inside(row.id) : nil,
                                  enabled: model.canEditConfig, isLine: false, perform: dropItem))
+    }
+
+    private func rowStatus(_ row: Row) -> Text {
+        if row.node.groupChildren != nil {
+            return collapsedGroups.contains(row.id) ? Text("Collapsed Menu Group") : Text("Expanded Menu Group")
+        }
+        return row.node.isEnabled ? Text("Enabled") : Text("Disabled")
     }
 
     private func dropLine(at destination: MenuLayoutEditor.Destination, indent: Int, height: CGFloat = 5) -> some View {
@@ -197,6 +224,12 @@ struct MenuLayoutView: View {
             .disabled(!layout.canMoveAmongSiblings(row.id, down: false))
         Button("Move Down", systemImage: "arrow.down") { move(row.id, down: true) }
             .disabled(!layout.canMoveAmongSiblings(row.id, down: true))
+        if let destination = nestingDestination(for: row, intoGroup: true) {
+            Button("Move Into Previous Group", systemImage: "increase.indent") { move(row.id, to: destination) }
+        }
+        if let destination = nestingDestination(for: row, intoGroup: false) {
+            Button("Move Out of Group", systemImage: "decrease.indent") { move(row.id, to: destination) }
+        }
         Divider()
         Button("Delete", systemImage: "trash", role: .destructive) { remove(row.id) }
     }
@@ -276,11 +309,33 @@ struct MenuLayoutView: View {
     }
 
     private func updateEnabled(_ id: String, enabled: Bool) {
-        if save({ $0.update(id) { $0.properties.isEnabled = enabled } }) { select(id) }
+        if save({ $0.update(id) { $0.properties.isEnabled = enabled } }) { selection = id }
     }
 
     private func move(_ id: String, down: Bool) {
         if save({ $0.moveAmongSiblings(id, down: down) }) { select(id) }
+    }
+
+    private func nestingDestination(for row: Row, intoGroup: Bool) -> MenuLayoutEditor.Destination? {
+        let visible = rows
+        guard let index = visible.firstIndex(where: { $0.id == row.id }) else { return nil }
+        let preceding = visible[..<index].last { $0.depth <= row.depth }
+        let destination: MenuLayoutEditor.Destination
+        if intoGroup {
+            guard let preceding, preceding.depth == row.depth, preceding.node.groupChildren != nil else { return nil }
+            destination = .inside(preceding.id)
+        } else {
+            guard let parent = visible[..<index].last(where: { $0.depth < row.depth }) else { return nil }
+            destination = .after(parent.id)
+        }
+        var candidate = layout
+        return candidate.move(row.id, to: destination) ? destination : nil
+    }
+
+    private func move(_ id: String, to destination: MenuLayoutEditor.Destination) {
+        guard save({ $0.move(id, to: destination) }) else { return }
+        if case .inside(let parent) = destination { collapsedGroups.remove(parent) }
+        select(id)
     }
 
     private func remove(_ id: String) {
@@ -306,16 +361,33 @@ struct MenuLayoutView: View {
             } else {
                 select((down ? visible[0] : visible[visible.count - 1]).id)
             }
-        case (.rightArrow, []), (.leftArrow, []):
-            guard let selection, layout.item(selection)?.groupChildren != nil else { return .ignored }
-            setExpanded(key.key == .rightArrow, for: selection)
+        case (.rightArrow, []):
+            guard let selection, let children = layout.item(selection)?.groupChildren else { return .ignored }
+            if collapsedGroups.contains(selection) {
+                setExpanded(true, for: selection)
+            } else if let child = children.first {
+                select(child.id)
+            }
+        case (.leftArrow, []):
+            let visible = rows
+            guard let index = visible.firstIndex(where: { $0.id == selection }) else { return .ignored }
+            let row = visible[index]
+            if row.node.groupChildren != nil, !collapsedGroups.contains(row.id) {
+                setExpanded(false, for: row.id)
+            } else if let parent = visible[..<index].last(where: { $0.depth < row.depth }) {
+                select(parent.id)
+            }
         case (.upArrow, .option), (.downArrow, .option):
             guard model.canEditConfig, let selection else { return .ignored }
             move(selection, down: key.key == .downArrow)
+        case (.rightArrow, .option), (.leftArrow, .option):
+            guard model.canEditConfig, let row = rows.first(where: { $0.id == selection }),
+                  let destination = nestingDestination(for: row, intoGroup: key.key == .rightArrow) else { return .ignored }
+            if key.phase == .down { move(row.id, to: destination) }
         case (.space, []):
             guard model.canEditConfig, let selection, let node = layout.item(selection) else { return .ignored }
             if key.phase == .down { updateEnabled(selection, enabled: !node.isEnabled) }
-        case (.delete, .command):
+        case (.delete, .command), (.deleteForward, .command):
             guard model.canEditConfig, let selection else { return .ignored }
             if key.phase == .down { remove(selection) }
         default:

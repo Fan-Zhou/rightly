@@ -72,6 +72,7 @@ struct WorkbenchView: View {
                     }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
+                    .accessibilityHint(Text(.init("workbench.finderStatus.help", defaultValue: "Open General & Status")))
                     .help(Text(.init("workbench.finderStatus.help", defaultValue: "Open General & Status")))
                 }
             }

@@ -42,7 +42,7 @@ struct GeneralStatusView: View {
                         Label {
                             Text(.init("general.copies.title", defaultValue: "Multiple copies of Rightly found"))
                         } icon: {
-                            Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                            Image(systemName: "exclamationmark.triangle").foregroundStyle(Color(nsColor: .systemOrange))
                         }
                         Text(.init("general.copies.description", defaultValue: "Keep one copy in Applications, remove the other copies, and reopen Rightly from Applications."))
                             .foregroundStyle(.secondary)

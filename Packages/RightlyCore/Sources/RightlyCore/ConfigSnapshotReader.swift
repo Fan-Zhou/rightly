@@ -14,12 +14,27 @@ public struct ConfigLoadResult: Equatable, Sendable {
     public let state: State
 }
 
-public enum ConfigStoreError: Error, Equatable {
+public enum ConfigStoreError: LocalizedError, Equatable {
     case invalidJSONEncoding
     case invalidSchemaVersion(Int)
     case newerSchemaVersion(Int)
     case migrationRequired(Int)
     case invalidTemplatePath(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidJSONEncoding:
+            String(localized: "The configuration file is not valid JSON.", bundle: .module)
+        case let .invalidSchemaVersion(version):
+            String(localized: "The configuration has an invalid schema version (\(version)).", bundle: .module)
+        case let .newerSchemaVersion(version):
+            String(localized: "Update Rightly to use configuration schema version \(version).", bundle: .module)
+        case let .migrationRequired(version):
+            String(localized: "Rightly could not migrate configuration schema version \(version).", bundle: .module)
+        case let .invalidTemplatePath(path):
+            String(localized: "Invalid template path: \(path)", bundle: .module)
+        }
+    }
 }
 
 /// Reads only config.json. Load on a background queue at Finder Extension startup and on change notifications.

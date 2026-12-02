@@ -19,7 +19,7 @@ struct ScriptActionEditor: View {
             if settings.kind == .shell {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Interpreter").fontWeight(.medium)
-                    TextField("Interpreter", text: field(\.interpreter), prompt: Text("/bin/zsh"))
+                    TextField("Interpreter", text: field(\.interpreter), prompt: Text(verbatim: "/bin/zsh"))
                         .textFieldStyle(.roundedBorder)
                 }
                 Toggle("Use Login Shell (-l)", isOn: field(\.useLoginShell))
@@ -30,8 +30,8 @@ struct ScriptActionEditor: View {
                 .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.quaternary).allowsHitTesting(false) }
                 .accessibilityLabel("Script source")
             variableButtons(settings.kind)
-            Text(settings.kind == .shell ? "Use \"$@\" for the selected paths."
-                 : "Use on run argv to receive the selected paths.")
+            (settings.kind == .shell ? Text("Use \"$@\" for the selected paths.")
+                 : Text("Use on run argv to receive the selected paths."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -67,6 +67,7 @@ struct ScriptActionEditor: View {
         .controlSize(.small)
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
+        .accessibilityHint("Insert \(title) at the cursor")
         .help("Insert \(title) at the cursor")
     }
 

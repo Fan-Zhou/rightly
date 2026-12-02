@@ -11,6 +11,7 @@ struct FinderRefreshButton: View {
         } label: {
             Text(.init("finder.refresh.button", defaultValue: "Refresh Finder…"))
         }
+        .accessibilityHint("Opens a confirmation before restarting Finder")
         .disabled(diagnostics.restartingFinder)
         .confirmationDialog(
             Text(.init("finder.refresh.confirmation", defaultValue: "Restart Finder?")),

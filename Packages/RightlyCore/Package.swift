@@ -4,6 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "RightlyCore",
+    defaultLocalization: "en",
     platforms: [.macOS(.v14)],
     products: [.library(name: "RightlyCore", targets: ["RightlyCore"])],
     targets: [

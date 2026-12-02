@@ -12,8 +12,8 @@ public enum ActionHelperClientError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .disconnected: return "The Action Helper connection was closed."
-        case .pingTimedOut: return "The Action Helper did not respond to the health check."
+        case .disconnected: return String(localized: "The Action Helper connection was closed.", bundle: .module)
+        case .pingTimedOut: return String(localized: "The Action Helper did not respond to the health check.", bundle: .module)
         }
     }
 }

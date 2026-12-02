@@ -5,6 +5,24 @@ import XCTest
 final class MenuResolutionEngineTests: XCTestCase {
     private let containerURL = URL(fileURLWithPath: "/Work", isDirectory: true)
 
+    func testMenuItemTitleFollowsLanguageUntilRenamed() {
+        var node = MenuNode.action(.init(id: "copy", localizationKey: "menu.copyPath"), definition: .copyPath())
+        let english = ["menu.copyPath": "Copy Path"]
+        let chinese = ["menu.copyPath": "复制路径"]
+
+        XCTAssertEqual(node.resolvedTitle.render { english[$0] ?? $0 }, "Copy Path")
+        XCTAssertEqual(node.resolvedTitle.render { chinese[$0] ?? $0 }, "复制路径")
+
+        node.properties.customTitle = "My Clipboard Label"
+        XCTAssertEqual(node.resolvedTitle.render { _ in
+            XCTFail("A custom title requested localization")
+            return ""
+        }, "My Clipboard Label")
+
+        node.properties.customTitle = nil
+        XCTAssertEqual(node.resolvedTitle.render { chinese[$0] ?? $0 }, "复制路径")
+    }
+
     func testDefaultBuiltInActionsMatchFinderSelection() {
         let system = TestSystemEnvironment(installed: ["com.microsoft.VSCode"])
         var config = AppDiscoveryService(environment: system).makeDefaultConfig()

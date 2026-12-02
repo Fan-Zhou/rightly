@@ -9,7 +9,7 @@ struct OnboardingView: View {
             Label {
                 Text(.init("setup.ready", defaultValue: "Setup is complete. You can close this window and use Rightly in Finder."))
             } icon: {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(nsColor: .systemGreen))
             }
             .font(.callout)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -80,12 +80,14 @@ struct FinderExtensionStatus: View {
             }
         } icon: {
             switch diagnostics.extensionEnabled {
-            case true?: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-            case false?: Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
+            case true?: Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(nsColor: .systemGreen))
+            case false?: Image(systemName: "exclamationmark.circle").foregroundStyle(Color(nsColor: .systemOrange))
             case nil: Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
             }
         }
         .labelStyle(.titleAndIcon)
+        .accessibilityLabel(Text(.init("general.finderExtension", defaultValue: "Finder Extension")))
+        .accessibilityValue(Text(status))
     }
 
     private var status: LocalizedStringResource {
@@ -107,7 +109,7 @@ struct HelperHealthStatus: View {
             Label {
                 Text(.init("status.helper.ready", defaultValue: "Ready"))
             } icon: {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(nsColor: .systemGreen))
             }
         } else if diagnostics.checkingHelper || diagnostics.helperStatus == nil {
             Text(.init("status.helper.checking", defaultValue: "Checking…"))
