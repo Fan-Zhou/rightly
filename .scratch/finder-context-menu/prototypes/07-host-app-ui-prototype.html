@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PROTOTYPE — Rightly Host App UI Variations (A / B / C)</title>
+  <!--
+    PROTOTYPE PLAN:
+    Three structurally different UI variants of the Rightly Host App (Menu Layout Editor,
+    Custom Action Editor, File Templates, General & Diagnostics), switchable via ?variant=A|B|C
+    and the floating bottom bar. Throwaway prototype for Ticket 07.
+  -->
+  <style>
+    :root {
+      --p-bg: var(--background, #141519);
+      --p-fg: var(--foreground, #eef0f4);
+      --p-muted: var(--muted, #22252e);
+      --p-muted-fg: var(--muted-foreground, #8f96a6);
+      --p-card: var(--card, #1b1e26);
+      --p-popover: var(--popover, #20242e);
+      --p-secondary: var(--secondary, #262a35);
+      --p-border: var(--border, rgba(255, 255, 255, 0.11));
+      --p-primary: var(--primary, #3b82f6);
+      --p-primary-fg: var(--primary-foreground, #ffffff);
+      --p-accent: var(--accent, #2a3142);
+      --p-accent-fg: var(--accent-foreground, #e2e8f0);
+      --p-success: var(--success, #22c55e);
+      --p-warning: var(--warning, #f59e0b);
+      --p-destructive: var(--destructive, #ef4444);
+      --p-code-bg: var(--code-background, #0f1116);
+      --p-radius: var(--radius, 10px);
+      --p-font-sans: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif);
+      --p-font-mono: var(--font-mono, "SF Mono", ui-monospace, Menlo, monospace);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--p-font-sans);
+      color: var(--p-fg);
+      font-size: 12.5px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Simulated macOS Window Frame */
+    .mac-window {
+      width: 100%;
+      background: var(--p-card);
+      border: 1px solid var(--p-border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    .mac-titlebar {
+      height: 36px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--p-border);
+      background: var(--p-popover);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .traffic-lights {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .tl { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .tl-r { background: #ff5f57; }
+    .tl-y { background: #febc2e; }
+    .tl-g { background: #28c840; }
+
+    .titlebar-title {
+      font-weight: 600;
+      font-size: 12px;
+      color: var(--p-fg);
+      opacity: 0.9;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--p-secondary);
+      border: 1px solid var(--p-border);
+      color: var(--p-muted-fg);
+      white-space: nowrap;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .dot-ok { background: var(--p-success); }
+    .dot-warn { background: var(--p-warning); }
+
+    /* Shared Controls */
+    button {
+      font-family: inherit;
+      font-size: 11.5px;
+      color: var(--p-fg);
+      background: var(--p-secondary);
+      border: 1px solid var(--p-border);
+      border-radius: 6px;
+      padding: 4px 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: opacity 0.12s, background 0.12s;
+    }
+    button:hover { opacity: 0.9; background: var(--p-accent); }
+    button.primary {
+      background: var(--p-primary);
+      color: var(--p-primary-fg);
+      border-color: transparent;
+      font-weight: 500;
+    }
+    button.ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--p-muted-fg);
+      padding: 3px 6px;
+    }
+    button.ghost:hover { background: var(--p-secondary); color: var(--p-fg); }
+    button.xs { font-size: 10.5px; padding: 2px 6px; border-radius: 5px; }
+
+    input[type="text"], select, textarea {
+      font-family: inherit;
+      font-size: 12px;
+      color: var(--p-fg);
+      background: var(--p-code-bg);
+      border: 1px solid var(--p-border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      width: 100%;
+      outline: none;
+    }
+    input[type="text"]:focus, select:focus, textarea:focus {
+      border-color: var(--p-primary);
+    }
+    textarea.code {
+      font-family: var(--p-font-mono);
+      font-size: 11px;
+      line-height: 1.5;
+      min-height: 76px;
+      resize: vertical;
+    }
+
+    .seg-control {
+      display: inline-flex;
+      background: var(--p-muted);
+      padding: 2px;
+      border-radius: 7px;
+      border: 1px solid var(--p-border);
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--p-muted-fg);
+      padding: 3px 10px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+    .seg-btn.active {
+      background: var(--p-card);
+      color: var(--p-fg);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      border: 1px solid var(--p-border);
+      background: var(--p-secondary);
+      color: var(--p-muted-fg);
+      cursor: pointer;
+      user-select: none;
+    }
+    .chip.on {
+      background: var(--p-primary);
+      color: var(--p-primary-fg);
+      border-color: transparent;
+    }
+
+    .toggle {
+      width: 28px;
+      height: 16px;
+      border-radius: 999px;
+      background: var(--p-muted);
+      border: 1px solid var(--p-border);
+      position: relative;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s;
+    }
+    .toggle::after {
+      content: "";
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #fff;
+      top: 1px;
+      left: 1px;
+      transition: transform 0.15s;
+    }
+    .toggle.on { background: var(--p-primary); border-color: transparent; }
+    .toggle.on::after { transform: translateX(12px); }
+
+    .section-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--p-muted-fg);
+      margin: 0 0 6px 0;
+    }
+
+    .warn-banner {
+      font-size: 11px;
+      padding: 6px 9px;
+      border-radius: 7px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: var(--p-warning);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .field { margin-bottom: 10px; }
+    .field > label {
+      display: block;
+      font-size: 11px;
+      color: var(--p-muted-fg);
+      margin-bottom: 4px;
+      font-weight: 500;
+    }
+
+    .env-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 4px;
+    }
+    .env-pill {
+      font-family: var(--p-font-mono);
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--p-secondary);
+      color: var(--p-muted-fg);
+      border: 1px solid var(--p-border);
+      cursor: pointer;
+    }
+    .env-pill:hover { color: var(--p-fg); border-color: var(--p-primary); }
+
+    .test-box {
+      margin-top: 8px;
+      padding: 8px;
+      border-radius: 7px;
+      background: var(--p-code-bg);
+      border: 1px solid var(--p-border);
+      font-family: var(--p-font-mono);
+      font-size: 10.5px;
+    }
+
+    /* Menu Tree Rows */
+    .tree-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      margin-bottom: 3px;
+    }
+    .tree-row:hover { background: var(--p-secondary); }
+    .tree-row.selected {
+      background: rgba(59, 130, 246, 0.16);
+      border-color: var(--p-primary);
+    }
+    .tree-row.child { margin-left: 16px; }
+    .tree-row.disabled { opacity: 0.5; }
+    .tree-icon {
+      width: 18px;
+      text-align: center;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .tree-title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .tree-badge {
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--p-muted);
+      color: var(--p-muted-fg);
+      flex-shrink: 0;
+    }
+    .row-actions {
+      display: none;
+      gap: 2px;
+    }
+    .tree-row:hover .row-actions { display: flex; }
+
+    /* Variant A: 3-Column Workbench */
+    .va-body {
+      display: grid;
+      grid-template-columns: 124px 232px 1fr;
+      height: 540px;
+    }
+    .va-sidebar {
+      background: var(--p-popover);
+      border-right: 1px solid var(--p-border);
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .va-nav-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      color: var(--p-muted-fg);
+      font-weight: 500;
+      margin-bottom: 2px;
+    }
+    .va-nav-item:hover { background: var(--p-secondary); color: var(--p-fg); }
+    .va-nav-item.active { background: var(--p-primary); color: var(--p-primary-fg); }
+
+    .va-list {
+      border-right: 1px solid var(--p-border);
+      padding: 10px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .va-inspector {
+      padding: 12px 14px;
+      overflow-y: auto;
+    }
+
+    /* Variant B: Top Tabs + Canvas + Live Finder Context Menu Preview */
+    .vb-body {
+      display: grid;
+      grid-template-columns: 1fr 252px;
+      height: 540px;
+    }
+    .vb-main {
+      padding: 12px;
+      overflow-y: auto;
+      border-right: 1px solid var(--p-border);
+    }
+    .vb-preview {
+      padding: 12px;
+      background: var(--p-popover);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .finder-menu-sim {
+      background: var(--p-card);
+      border: 1px solid var(--p-border);
+      border-radius: 10px;
+      padding: 5px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .fm-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 8px;
+      border-radius: 5px;
+      font-size: 12px;
+    }
+    .fm-item.native { color: var(--p-muted-fg); font-size: 11.5px; }
+    .fm-item.ours:hover { background: var(--p-primary); color: var(--p-primary-fg); }
+    .fm-sep { height: 1px; background: var(--p-border); margin: 4px 6px; }
+    .fm-sub {
+      margin-left: 16px;
+      padding-left: 8px;
+      border-left: 1px dashed var(--p-border);
+      margin-top: 2px;
+      margin-bottom: 4px;
+    }
+    .vb-inline-editor {
+      margin: 4px 0 8px 0;
+      padding: 10px;
+      border-radius: 8px;
+      background: var(--p-popover);
+      border: 1px solid var(--p-border);
+    }
+
+    /* Variant C: Compact Single-Column Master -> Push Detail */
+    .vc-shell {
+      max-width: 540px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    .vc-topbar {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--p-border);
+      background: var(--p-popover);
+    }
+    .vc-tab {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 5px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      color: var(--p-muted-fg);
+      font-size: 11px;
+    }
+    .vc-tab:hover { background: var(--p-secondary); color: var(--p-fg); }
+    .vc-tab.active { background: var(--p-accent); color: var(--p-fg); font-weight: 600; }
+    .vc-body {
+      padding: 14px 16px;
+      height: 492px;
+      overflow-y: auto;
+    }
+
+    /* Cards for Templates / General */
+    .card-box {
+      background: var(--p-popover);
+      border: 1px solid var(--p-border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .kv-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--p-border);
+    }
+    .kv-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .kv-row:first-child { padding-top: 0; }
+
+    /* Floating Prototype Variant Switcher */
+    .proto-bar-wrap {
+      display: flex;
+      justify-content: center;
+      margin-top: 10px;
+      margin-bottom: 4px;
+    }
+    .proto-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: #111318;
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      font-size: 11.5px;
+    }
+    .proto-bar button {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      border: none;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+    .proto-bar button:hover { background: rgba(255, 255, 255, 0.22); }
+    .proto-tag {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--p-primary);
+      color: #fff;
+      font-weight: 700;
+    }
+    .proto-hint {
+      text-align: center;
+      font-size: 11px;
+      color: var(--p-muted-fg);
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <div class="proto-bar-wrap">
+    <div class="proto-bar" role="region" aria-label="Prototype Variant Switcher">
+      <span class="proto-tag">PROTOTYPE</span>
+      <button id="prevVar" title="上一方案 (←)">←</button>
+      <span id="varLabel" style="font-weight:600; min-width:195px; text-align:center;"></span>
+      <button id="nextVar" title="下一方案 (→)">→</button>
+    </div>
+  </div>
+  <div class="proto-hint">点击左右箭头或按键盘 ← / → 切换 3 种结构方案 · 状态在方案间共享</div>
+
+  <script>
+    const VARIANTS = [
+      { key: 'A', name: '三栏工作台 (Sidebar + 树 + 检视器)' },
+      { key: 'B', name: '顶部标签 + 实时右键菜单模拟器' },
+      { key: 'C', name: '极简聚焦流 (单栏列表 → 详情推入)' }
+    ];
+
+    const state = {
+      variant: 'A',
+      section: 'menu', // 'menu' | 'templates' | 'general'
+      selectedId: 'custom-sha',
+      vcView: 'list', // for Variant C: 'list' | 'detail'
+      simContext: 'file-md', // 'bg' | 'file-md' | 'folder' | 'multi'
+      testTarget: '/Users/jojo/Desktop/README.md',
+      testResult: null,
+      networkVolumesEnabled: false,
+      extensionEnabled: true,
+      helperReady: true,
+      items: [
+        {
+          id: 'new-file', title: '新建文件', icon: '📄', kind: 'builtin', builtinType: 'newFile',
+          enabled: true, parentId: null,
+          context: { targets: ['bg', 'file'], count: 'single', extensions: '' }
+        },
+        {
+          id: 'open-term', title: '在终端打开 (Ghostty)', icon: '⌘', kind: 'builtin', builtinType: 'openTerminal',
+          enabled: true, parentId: null,
+          context: { targets: ['bg', 'folder', 'file'], count: 'single', extensions: '' }
+        },
+        {
+          id: 'grp-editors', title: '用编辑器打开', icon: '🗂️', kind: 'group',
+          enabled: true, parentId: null
+        },
+        {
+          id: 'app-cursor', title: '用 Cursor 打开', icon: '⚡', kind: 'builtin', builtinType: 'openApp',
+          enabled: true, parentId: 'grp-editors',
+          context: { targets: ['bg', 'file', 'folder'], count: 'any', extensions: '' }
+        },
+        {
+          id: 'app-vscode', title: '用 VS Code 打开', icon: '🔷', kind: 'builtin', builtinType: 'openApp',
+          enabled: true, parentId: 'grp-editors',
+          context: { targets: ['bg', 'file', 'folder'], count: 'any', extensions: '' }
+        },
+        {
+          id: 'copy-path', title: '复制路径', icon: '📋', kind: 'builtin', builtinType: 'copyPath',
+          enabled: true, parentId: null, shellEscape: false,
+          context: { targets: ['bg', 'file', 'folder'], count: 'any', extensions: '' }
+        },
+        {
+          id: 'copy-name', title: '复制文件名', icon: '🏷️', kind: 'builtin', builtinType: 'copyName',
+          enabled: true, parentId: null,
+          context: { targets: ['file', 'folder'], count: 'any', extensions: '' }
+        },
+        {
+          id: 'custom-sha', title: '计算 SHA256 并复制', icon: '🔐', kind: 'custom',
+          enabled: true, parentId: null,
+          scriptType: 'shell', shell: '/bin/zsh', loginShell: false, timeoutSec: 30,
+          outputMode: 'clipboard',
+          script: '# 位置参数 "$@" 为选中文件路径，cwd 为当前目录\nshasum -a 256 "$@" | awk \'{print $1}\'',
+          context: { targets: ['file'], count: 'any', extensions: '' }
+        }
+      ],
+      templates: [
+        { id: 'tpl-txt', name: '纯文本', filename: 'Untitled.txt', type: '文本', enabled: true },
+        { id: 'tpl-md', name: 'Markdown', filename: 'Untitled.md', type: '文本', enabled: true },
+        { id: 'tpl-docx', name: 'Word 文档 (已导入)', filename: 'Untitled.docx', type: '二进制拷贝', enabled: false }
+      ]
+    };
+
+    // Init variant from URL search param
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const v = (sp.get('variant') || '').toUpperCase();
+      if (VARIANTS.some(x => x.key === v)) state.variant = v;
+    } catch (_) {}
+
+    function setVariant(key) {
+      state.variant = key;
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('variant', key);
+        window.history.replaceState({}, '', url.toString());
+      } catch (_) {}
+      render();
+    }
+
+    function cycleVariant(dir) {
+      const idx = VARIANTS.findIndex(v => v.key === state.variant);
+      const next = VARIANTS[(idx + dir + VARIANTS.length) % VARIANTS.length];
+      setVariant(next.key);
+    }
+
+    function getRootEnabledCount() {
+      return state.items.filter(i => i.parentId === null && i.enabled).length;
+    }
+
+    function moveItem(id, dir) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      const siblings = state.items.filter(i => i.parentId === item.parentId);
+      const pos = siblings.findIndex(i => i.id === id);
+      const swapPos = pos + dir;
+      if (swapPos < 0 || swapPos >= siblings.length) return;
+      const idxA = state.items.indexOf(siblings[pos]);
+      const idxB = state.items.indexOf(siblings[swapPos]);
+      [state.items[idxA], state.items[idxB]] = [state.items[idxB], state.items[idxA]];
+      render();
+    }
+
+    function toggleIndent(id) {
+      const item = state.items.find(i => i.id === id);
+      if (!item || item.kind === 'group') return;
+      if (item.parentId) {
+        item.parentId = null;
+      } else {
+        const grp = state.items.find(i => i.kind === 'group');
+        if (grp) item.parentId = grp.id;
+      }
+      render();
+    }
+
+    function addCustomAction() {
+      const id = 'custom-' + Date.now();
+      state.items.push({
+        id, title: '新建自定义脚本', icon: '⚙️', kind: 'custom',
+        enabled: true, parentId: null,
+        scriptType: 'shell', shell: '/bin/zsh', loginShell: false, timeoutSec: 30,
+        outputMode: 'silent',
+        script: 'echo "Dir: $RIGHTLY_DIR, Count: $RIGHTLY_COUNT"',
+        context: { targets: ['bg', 'file', 'folder'], count: 'any', extensions: '' }
+      });
+      state.selectedId = id;
+      if (state.variant === 'C') state.vcView = 'detail';
+      render();
+    }
+
+    function matchesSimContext(item) {
+      if (!item.enabled) return false;
+      if (item.kind === 'group') {
+        return state.items.some(c => c.parentId === item.id && matchesSimContext(c));
+      }
+      const ctx = item.context;
+      if (!ctx) return true;
+      const map = {
+        'bg': { target: 'bg', count: 0, ext: '' },
+        'file-md': { target: 'file', count: 1, ext: 'md' },
+        'folder': { target: 'folder', count: 1, ext: '' },
+        'multi': { target: 'file', count: 3, ext: 'png' }
+      }[state.simContext];
+
+      if (!ctx.targets.includes(map.target)) return false;
+      if (map.target !== 'bg') {
+        if (ctx.count === 'single' && map.count !== 1) return false;
+        if (ctx.count === 'multi' && map.count < 2) return false;
+        if (ctx.extensions && ctx.extensions.trim()) {
+          const exts = ctx.extensions.toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+          if (exts.length && !exts.includes(map.ext)) return false;
+        }
+      }
+      if (item.builtinType === 'newFile') {
+        return state.templates.some(t => t.enabled);
+      }
+      return true;
+    }
+
+    function runSimulatedTest(item) {
+      if (item.scriptType === 'applescript') {
+        state.testResult = {
+          code: 0,
+          ms: 42,
+          stdout: `AppleScript ok -> argv: ["${state.testTarget}"]`,
+          stderr: ''
+        };
+      } else {
+        state.testResult = {
+          code: 0,
+          ms: 28,
+          stdout: item.id === 'custom-sha'
+            ? 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+            : `Dir: /Users/jojo/Desktop, Count: 1`,
+          stderr: ''
+        };
+      }
+      render();
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function renderTreeList(compact = false) {
+      const rootCount = getRootEnabledCount();
+      const ordered = [];
+      state.items.filter(i => i.parentId === null).forEach(root => {
+        ordered.push(root);
+        if (root.kind === 'group') {
+          state.items.filter(c => c.parentId === root.id).forEach(c => ordered.push(c));
+        }
+      });
+
+      return `
+        ${rootCount > 8 ? `<div class="warn-banner"><span>一级启用项已达 ${rootCount} 项，建议归入分组</span></div>` : ''}
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <span class="section-label" style="margin:0;">Menu Layout (${rootCount} 一级)</span>
+          <button class="xs primary" onclick="addCustomAction()">+ 自定义动作</button>
+        </div>
+        <div>
+          ${ordered.map(item => {
+            const isSel = state.selectedId === item.id;
+            const badge = item.kind === 'group' ? '分组' : item.kind === 'custom' ? '脚本' : '内置';
+            return `
+              <div class="tree-row ${item.parentId ? 'child' : ''} ${isSel ? 'selected' : ''} ${!item.enabled ? 'disabled' : ''}"
+                   onclick="selectItem('${item.id}')">
+                <span class="tree-icon">${item.icon}</span>
+                <span class="tree-title">${esc(item.title)}</span>
+                ${!compact ? `<span class="tree-badge">${badge}</span>` : ''}
+                <div class="row-actions" onclick="event.stopPropagation()">
+                  <button class="ghost xs" title="上移" onclick="moveItem('${item.id}', -1)">↑</button>
+                  <button class="ghost xs" title="下移" onclick="moveItem('${item.id}', 1)">↓</button>
+                  ${item.kind !== 'group' ? `<button class="ghost xs" title="${item.parentId ? '移出一级' : '收入分组'}" onclick="toggleIndent('${item.id}')">${item.parentId ? '⇤' : '⇥'}</button>` : ''}
+                </div>
+                <div class="toggle ${item.enabled ? 'on' : ''}" onclick="event.stopPropagation(); toggleEnabled('${item.id}')"></div>
+              </div>
+              ${state.variant === 'B' && isSel ? `<div class="vb-inline-editor">${renderInspector(item, true)}</div>` : ''}
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderInspector(item, inline = false) {
+      if (!item) return `<div style="color:var(--p-muted-fg); padding:20px; text-align:center;">选择左侧菜单项进行编辑</div>`;
+      if (item.kind === 'group') {
+        return `
+          <div class="section-label">Menu Group 属性</div>
+          <div class="field">
+            <label>分组名称</label>
+            <input type="text" value="${esc(item.title)}" oninput="updateField('${item.id}','title',this.value)" />
+          </div>
+          <div style="font-size:11px; color:var(--p-muted-fg);">
+            当子项全部不匹配当前 Selection Context 时，此分组会自动隐藏；仅剩 1 个可见子项时保持折叠以稳定肌肉记忆。
+          </div>
+        `;
+      }
+
+      const targets = [
+        { k: 'bg', label: '目录空白处' },
+        { k: 'file', label: '文件' },
+        { k: 'folder', label: '文件夹' }
+      ];
+
+      return `
+        ${!inline ? `<div class="section-label">${item.kind === 'custom' ? 'Custom Action 编辑器' : 'Built-in Action 配置'}</div>` : ''}
+        <div style="display:grid; grid-template-columns:1fr 90px; gap:8px;">
+          <div class="field">
+            <label>显示名称</label>
+            <input type="text" value="${esc(item.title)}" oninput="updateField('${item.id}','title',this.value)" />
+          </div>
+          <div class="field">
+            <label>所属层级</label>
+            <button style="width:100%; justify-content:center;" onclick="toggleIndent('${item.id}')">
+              ${item.parentId ? '子菜单 ↗' : '一级菜单'}
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Selection Context（何时在 Finder 右键显示）</label>
+          <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:6px;">
+            ${targets.map(t => `
+              <span class="chip ${item.context.targets.includes(t.k) ? 'on' : ''}"
+                    onclick="toggleTarget('${item.id}','${t.k}')">${t.label}</span>
+            `).join('')}
+          </div>
+          <div style="display:grid; grid-template-columns:105px 1fr; gap:6px;">
+            <select onchange="updateContext('${item.id}','count',this.value)">
+              <option value="any" ${item.context.count==='any'?'selected':''}>数量: 不限</option>
+              <option value="single" ${item.context.count==='single'?'selected':''}>仅单选</option>
+              <option value="multi" ${item.context.count==='multi'?'selected':''}>仅多选</option>
+            </select>
+            <input type="text" placeholder="扩展名白名单，如 md, txt（留空不限）"
+                   value="${esc(item.context.extensions)}"
+                   oninput="updateContext('${item.id}','extensions',this.value)" />
+          </div>
+        </div>
+
+        ${item.kind === 'custom' ? `
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div class="field">
+              <label>脚本类型</label>
+              <select onchange="updateField('${item.id}','scriptType',this.value)">
+                <option value="shell" ${item.scriptType==='shell'?'selected':''}>Shell 脚本 (/bin/zsh)</option>
+                <option value="applescript" ${item.scriptType==='applescript'?'selected':''}>AppleScript (osascript)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>输出反馈</label>
+              <select onchange="updateField('${item.id}','outputMode',this.value)">
+                <option value="silent" ${item.outputMode==='silent'?'selected':''}>静默（仅失败通知）</option>
+                <option value="notify" ${item.outputMode==='notify'?'selected':''}>系统通知展示 stdout</option>
+                <option value="clipboard" ${item.outputMode==='clipboard'?'selected':''}>stdout 写入剪贴板</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>脚本内容（通过 "$@" 与环境变量安全传参，点击下方变量插入）</label>
+            <textarea class="code" oninput="updateField('${item.id}','script',this.value)">${esc(item.script)}</textarea>
+            <div class="env-pills">
+              ${['"$@"', '$RIGHTLY_DIR', '$RIGHTLY_FIRST_PATH', '$RIGHTLY_PATHS', '$RIGHTLY_COUNT'].map(v =>
+                `<span class="env-pill" onclick="insertEnv('${item.id}','${v.replace(/"/g,'&quot;')}')">${v}</span>`
+              ).join('')}
+            </div>
+          </div>
+
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:6px;">
+            <span style="font-size:11px; color:var(--p-muted-fg);">超时 30s · 常用 PATH 已注入</span>
+            <button class="primary xs" onclick="runSimulatedTest(state.items.find(i=>i.id==='${item.id}'))">▶ 一键测试运行</button>
+          </div>
+
+          ${state.testResult ? `
+            <div class="test-box">
+              <div style="display:flex; justify-content:space-between; color:var(--p-success); margin-bottom:3px;">
+                <span>exit code: ${state.testResult.code}</span>
+                <span>${state.testResult.ms} ms · ${esc(state.testTarget)}</span>
+              </div>
+              <div style="color:var(--p-fg); word-break:break-all;">stdout: ${esc(state.testResult.stdout)}</div>
+            </div>
+          ` : ''}
+        ` : `
+          <div class="card-box" style="margin-top:8px; font-size:11.5px; color:var(--p-muted-fg);">
+            内置动作由 ${item.builtinType === 'copyPath' || item.builtinType === 'copyName' ? '<b>Finder Extension</b> 直接写入剪贴板（0 IPC）' : '<b>Action Helper</b> 按需冷启动执行（空闲 0 MB）'}。
+          </div>
+        `}
+      `;
+    }
+
+    function renderTemplatesSection() {
+      return `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <div>
+            <div style="font-weight:600;">新建文件模板（File Templates）</div>
+            <div style="font-size:11px; color:var(--p-muted-fg);">原样文件拷贝 · 重名自动递增 (Untitled 2.md)</div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="xs" onclick="addTemplate()">+ 空白模板</button>
+            <button class="xs primary" onclick="alert('原型提示：将打开系统文件选择器导入 .docx / .xlsx 等任意文件')">导入文件</button>
+          </div>
+        </div>
+        <div class="card-box">
+          ${state.templates.map(t => `
+            <div class="kv-row">
+              <div>
+                <div style="font-weight:500;">${esc(t.name)} <span class="tree-badge">${esc(t.filename)}</span></div>
+                <div style="font-size:10.5px; color:var(--p-muted-fg);">${esc(t.type)}</div>
+              </div>
+              <div class="toggle ${t.enabled ? 'on' : ''}" onclick="toggleTpl('${t.id}')"></div>
+            </div>
+          `).join('')}
+        </div>
+        <button class="xs">📂 在 Finder 中打开模板目录</button>
+      `;
+    }
+
+    function renderGeneralSection() {
+      return `
+        <div class="section-label">服务状态与引导</div>
+        <div class="card-box">
+          <div class="kv-row">
+            <div>
+              <div style="font-weight:500;">Finder Extension</div>
+              <div style="font-size:11px; color:var(--p-muted-fg);">控制右键菜单渲染（关闭本窗口依然持续生效）</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span class="status-pill"><span class="dot ${state.extensionEnabled?'dot-ok':'dot-warn'}"></span>${state.extensionEnabled?'已启用':'未启用'}</span>
+              <button class="xs" onclick="state.extensionEnabled=!state.extensionEnabled;render()">切换模拟</button>
+            </div>
+          </div>
+          <div class="kv-row">
+            <div>
+              <div style="font-weight:500;">Action Helper (LaunchAgent)</div>
+              <div style="font-size:11px; color:var(--p-muted-fg);">按需冷启动执行脚本与文件操作，空闲自动退出 (0 MB)</div>
+            </div>
+            <span class="status-pill"><span class="dot dot-ok"></span>已注册</span>
+          </div>
+        </div>
+
+        <div class="section-label">目录监控与排障</div>
+        <div class="card-box">
+          <div class="kv-row">
+            <div>
+              <div style="font-weight:500;">在网络卷（SMB / NFS）中启用</div>
+              <div style="font-size:11px; color:var(--p-muted-fg);">默认仅监控本地根卷、外接磁盘与 iCloud Drive</div>
+            </div>
+            <div class="toggle ${state.networkVolumesEnabled?'on':''}" onclick="state.networkVolumesEnabled=!state.networkVolumesEnabled;render()"></div>
+          </div>
+          <div class="kv-row">
+            <div>
+              <div style="font-weight:500;">Finder 扩展缓存排障</div>
+              <div style="font-size:11px; color:var(--p-muted-fg);">菜单未刷新或更新后异常时可一键重启 Finder</div>
+            </div>
+            <button class="xs">↻ 重启 Finder</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLiveFinderPreview() {
+      const enabledTpls = state.templates.filter(t => t.enabled);
+      const visibleRoots = state.items.filter(i => i.parentId === null && matchesSimContext(i));
+
+      return `
+        <div class="section-label" style="margin:0;">实时 Finder 右键预览</div>
+        <div style="display:flex; flex-wrap:wrap; gap:4px;">
+          ${[
+            { k: 'bg', l: '空白处' },
+            { k: 'file-md', l: '单个 .md' },
+            { k: 'folder', l: '单个文件夹' },
+            { k: 'multi', l: '多选文件' }
+          ].map(c => `<span class="chip ${state.simContext===c.k?'on':''}" onclick="state.simContext='${c.k}';render()">${c.l}</span>`).join('')}
+        </div>
+        <div class="finder-menu-sim">
+          <div class="fm-item native">打开</div>
+          <div class="fm-item native">快速查看</div>
+          <div class="fm-sep"></div>
+          ${visibleRoots.length === 0 ? `<div class="fm-item native">（当前上下文无匹配项）</div>` : visibleRoots.map(item => {
+            if (item.kind === 'group') {
+              const kids = state.items.filter(c => c.parentId === item.id && matchesSimContext(c));
+              return `
+                <div class="fm-item ours"><span>${item.icon}</span><span style="flex:1">${esc(item.title)}</span><span>▸</span></div>
+                <div class="fm-sub">
+                  ${kids.map(k => `<div class="fm-item ours"><span>${k.icon}</span><span>${esc(k.title)}</span></div>`).join('')}
+                </div>
+              `;
+            }
+            if (item.builtinType === 'newFile') {
+              if (enabledTpls.length === 1) {
+                return `<div class="fm-item ours"><span>${item.icon}</span><span>新建 ${esc(enabledTpls[0].name)}</span></div>`;
+              }
+              return `
+                <div class="fm-item ours"><span>${item.icon}</span><span style="flex:1">${esc(item.title)}</span><span>▸</span></div>
+                <div class="fm-sub">
+                  ${enabledTpls.map(t => `<div class="fm-item ours"><span>📄</span><span>${esc(t.name)} (${esc(t.filename)})</span></div>`).join('')}
+                </div>
+              `;
+            }
+            return `<div class="fm-item ours"><span>${item.icon}</span><span>${esc(item.title)}</span></div>`;
+          }).join('')}
+          <div class="fm-sep"></div>
+          <div class="fm-item native">显示简介</div>
+        </div>
+        <div style="font-size:10.5px; color:var(--p-muted-fg);">
+          切换上方选中场景，直观验证动态隐藏空分组、多选过滤与单/多模板形态变化。
+        </div>
+      `;
+    }
+
+    function renderVariantA() {
+      const selItem = state.items.find(i => i.id === state.selectedId);
+      return `
+        <div class="mac-window">
+          <div class="mac-titlebar">
+            <div class="traffic-lights"><span class="tl tl-r"></span><span class="tl tl-y"></span><span class="tl tl-g"></span></div>
+            <div class="titlebar-title">Rightly — 方案 A：三栏工作台</div>
+            <span class="status-pill"><span class="dot ${state.extensionEnabled?'dot-ok':'dot-warn'}"></span>扩展${state.extensionEnabled?'就绪':'未启用'}</span>
+          </div>
+          <div class="va-body">
+            <div class="va-sidebar">
+              <div>
+                <div class="va-nav-item ${state.section==='menu'?'active':''}" onclick="state.section='menu';render()">☰ 菜单编排</div>
+                <div class="va-nav-item ${state.section==='templates'?'active':''}" onclick="state.section='templates';render()">📄 新建模板</div>
+                <div class="va-nav-item ${state.section==='general'?'active':''}" onclick="state.section='general';render()">⚙ 通用与状态</div>
+              </div>
+              <div style="font-size:10px; color:var(--p-muted-fg); padding:4px 6px;">关闭窗口后右键持续生效</div>
+            </div>
+            ${state.section === 'menu' ? `
+              <div class="va-list">${renderTreeList(true)}</div>
+              <div class="va-inspector">${renderInspector(selItem)}</div>
+            ` : `
+              <div style="grid-column: 2 / 4; padding:14px 16px; overflow-y:auto;">
+                ${state.section === 'templates' ? renderTemplatesSection() : renderGeneralSection()}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderVariantB() {
+      return `
+        <div class="mac-window">
+          <div class="mac-titlebar">
+            <div class="traffic-lights"><span class="tl tl-r"></span><span class="tl tl-y"></span><span class="tl tl-g"></span></div>
+            <div class="seg-control">
+              <button class="seg-btn ${state.section==='menu'?'active':''}" onclick="state.section='menu';render()">菜单编排</button>
+              <button class="seg-btn ${state.section==='templates'?'active':''}" onclick="state.section='templates';render()">新建模板</button>
+              <button class="seg-btn ${state.section==='general'?'active':''}" onclick="state.section='general';render()">通用与状态</button>
+            </div>
+            <span class="status-pill"><span class="dot ${state.extensionEnabled?'dot-ok':'dot-warn'}"></span>0 MB 常驻</span>
+          </div>
+          ${state.section === 'menu' ? `
+            <div class="vb-body">
+              <div class="vb-main">${renderTreeList(false)}</div>
+              <div class="vb-preview">${renderLiveFinderPreview()}</div>
+            </div>
+          ` : `
+            <div style="height:540px; padding:16px; overflow-y:auto;">
+              ${state.section === 'templates' ? renderTemplatesSection() : renderGeneralSection()}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderVariantC() {
+      const selItem = state.items.find(i => i.id === state.selectedId);
+      return `
+        <div class="vc-shell">
+          <div class="mac-window">
+            <div class="mac-titlebar">
+              <div class="traffic-lights"><span class="tl tl-r"></span><span class="tl tl-y"></span><span class="tl tl-g"></span></div>
+              <div class="titlebar-title">Rightly — 方案 C：极简聚焦流</div>
+              <span class="status-pill"><span class="dot ${state.extensionEnabled?'dot-ok':'dot-warn'}"></span>就绪</span>
+            </div>
+            <div class="vc-topbar">
+              <div class="vc-tab ${state.section==='menu'?'active':''}" onclick="state.section='menu';state.vcView='list';render()"><span>☰</span><span>菜单编排</span></div>
+              <div class="vc-tab ${state.section==='templates'?'active':''}" onclick="state.section='templates';render()"><span>📄</span><span>新建模板</span></div>
+              <div class="vc-tab ${state.section==='general'?'active':''}" onclick="state.section='general';render()"><span>⚙</span><span>通用与状态</span></div>
+            </div>
+            <div class="vc-body">
+              ${state.section === 'menu' ? (
+                state.vcView === 'detail' && selItem ? `
+                  <div style="margin-bottom:10px; display:flex; align-items:center; justify-content:space-between;">
+                    <button class="xs" onclick="state.vcView='list';render()">← 返回菜单列表</button>
+                    <span style="font-size:11px; color:var(--p-muted-fg);">全宽脚本编辑模式</span>
+                  </div>
+                  ${renderInspector(selItem)}
+                ` : `
+                  ${renderTreeList(false)}
+                  <div style="margin-top:8px; font-size:11px; color:var(--p-muted-fg); text-align:center;">
+                    点击任意菜单项进入全宽详情 / 脚本编辑器
+                  </div>
+                `
+              ) : state.section === 'templates' ? renderTemplatesSection() : renderGeneralSection()}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Event handlers
+    window.selectItem = (id) => {
+      state.selectedId = id;
+      state.testResult = null;
+      if (state.variant === 'C') state.vcView = 'detail';
+      render();
+    };
+    window.toggleEnabled = (id) => {
+      const item = state.items.find(i => i.id === id);
+      if (item) item.enabled = !item.enabled;
+      render();
+    };
+    window.updateField = (id, key, val) => {
+      const item = state.items.find(i => i.id === id);
+      if (item) item[key] = val;
+      if (state.variant === 'B') {
+        const preview = document.querySelector('.vb-preview');
+        if (preview) preview.innerHTML = renderLiveFinderPreview();
+      }
+    };
+    window.toggleTarget = (id, t) => {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      const arr = item.context.targets;
+      const idx = arr.indexOf(t);
+      if (idx >= 0) arr.splice(idx, 1); else arr.push(t);
+      render();
+    };
+    window.updateContext = (id, key, val) => {
+      const item = state.items.find(i => i.id === id);
+      if (item) item.context[key] = val;
+      render();
+    };
+    window.insertEnv = (id, text) => {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      item.script = (item.script || '') + ' ' + text;
+      render();
+    };
+    window.toggleTpl = (id) => {
+      const t = state.templates.find(x => x.id === id);
+      if (t) t.enabled = !t.enabled;
+      render();
+    };
+    window.addTemplate = () => {
+      state.templates.push({
+        id: 'tpl-' + Date.now(), name: 'JSON 配置', filename: 'Untitled.json', type: '文本', enabled: true
+      });
+      render();
+    };
+
+    function render() {
+      const root = document.getElementById('app');
+      if (state.variant === 'A') root.innerHTML = renderVariantA();
+      else if (state.variant === 'B') root.innerHTML = renderVariantB();
+      else root.innerHTML = renderVariantC();
+
+      const cur = VARIANTS.find(v => v.key === state.variant);
+      document.getElementById('varLabel').textContent = `${cur.key} · ${cur.name}`;
+    }
+
+    document.getElementById('prevVar').addEventListener('click', () => cycleVariant(-1));
+    document.getElementById('nextVar').addEventListener('click', () => cycleVariant(1));
+    document.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable)) return;
+      if (e.key === 'ArrowLeft') cycleVariant(-1);
+      if (e.key === 'ArrowRight') cycleVariant(1);
+    });
+
+    render();
+  </script>
+</body>
+</html>
