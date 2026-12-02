@@ -186,25 +186,9 @@ final class MenuResolutionEngineTests: XCTestCase {
     }
 
     func testFiftyNodeMixedLayoutP95IsUnderFiveMilliseconds() throws {
-        let layout: [MenuNode] = (0..<10).flatMap { index -> [MenuNode] in
-            let matching = SelectionContextRule(targetKinds: [.file], fileExtensions: ["TXT"])
-            let rootRule = index == 2 ? SelectionContextRule(targetKinds: [.folder]) : matching
-            return [
-                .group(.init(id: "group-\(index)"), children: [
-                    .group(.init(id: "nested-\(index)"), children: [
-                        .action(.init(id: "nested-action-\(index)", selectionContext: matching), definition: .copyFilename),
-                    ]),
-                ]),
-                .separator(.init(id: "separator-\(index)")),
-                .action(.init(id: "action-\(index)", isEnabled: index != 1, selectionContext: rootRule),
-                        definition: index == 0 ? .newFile : .copyPath()),
-            ]
-        }
-        let config = RightlyConfig(menuLayout: layout, fileTemplates: [
-            .init(id: "text", name: "Text", extension: "txt", relativePath: "Text.txt"),
-            .init(id: "markdown", name: "Markdown", extension: "md", relativePath: "Note.md"),
-        ])
-        let context = SelectionContext(containerURL: containerURL, selectedItems: [item("Notes.txt")])
+        let config = MixedMenuFixture.config
+        let context = SelectionContext(containerURL: MixedMenuFixture.container,
+                                       selectedItems: [.init(url: MixedMenuFixture.selection, isDirectory: false)])
         let snapshot = MenuResolutionEngine.resolve(config: config, context: context)
         XCTAssertEqual(snapshot.invocationsByTag.count, 19)
         guard case let .group(_, _, firstLevel) = try XCTUnwrap(snapshot.nodes.first),
@@ -217,7 +201,7 @@ final class MenuResolutionEngineTests: XCTestCase {
             _ = MenuResolutionEngine.resolve(config: config, context: context)
         }
 
-        let sampleCount = 1_000
+        let sampleCount = MixedMenuFixture.sampleCount
         var timings: [UInt64] = []
         timings.reserveCapacity(sampleCount)
         var invocationCount = 0
@@ -229,8 +213,7 @@ final class MenuResolutionEngineTests: XCTestCase {
         }
         XCTAssertEqual(invocationCount, 19 * sampleCount)
 
-        let rank = Int((Double(sampleCount) * 0.95).rounded(.up))
-        let p95Millis = Double(timings.sorted()[rank - 1]) / 1_000_000
+        let p95Millis = MixedMenuFixture.p95Milliseconds(timings)
         print("MenuResolutionEngine P95: \(String(format: "%.3f", p95Millis)) ms (50 nodes, \(sampleCount) samples)")
         XCTAssertLessThan(p95Millis, 5)
     }
