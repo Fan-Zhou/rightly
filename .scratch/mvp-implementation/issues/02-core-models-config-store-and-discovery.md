@@ -1,6 +1,6 @@
 # 02. 实现 RightlyCore 领域模型、ConfigStore 与终端/编辑器自动发现
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 Spec: [spec.md](../../finder-context-menu/spec.md)
 Glossary: [GLOSSARY.md](../../../GLOSSARY.md)
@@ -35,9 +35,9 @@ Decisions: [09-config-schema-migration-and-import-export.md](../../finder-contex
 
 ## Acceptance Criteria
 
-- [ ] 所有公开类型与字段命名严格匹配 `GLOSSARY.md`（无禁用同义词）。
-- [ ] `ConfigStore` 可在任意临时目录初始化并完成读写、迁移、容错与导入/导出，不依赖硬编码 App Group 路径。
-- [ ] Seam 1A 单元测试覆盖：
+- [x] 所有公开类型与字段命名严格匹配 `GLOSSARY.md`（无禁用同义词）。
+- [x] `ConfigStore` 可在任意临时目录初始化并完成读写、迁移、容错与导入/导出，不依赖硬编码 App Group 路径。
+- [x] Seam 1A 单元测试覆盖：
   - 首次初始化默认布局（分别模拟 0 / 1 / 2 / 4 个已安装编辑器与不同终端组合）。
   - 模板目录预置 `.txt`/`.md` 文件。
   - Schema 迁移与 `config.v<N>.backup.json` 备份生成。
@@ -48,3 +48,9 @@ Decisions: [09-config-schema-migration-and-import-export.md](../../finder-contex
 ## Verification
 
 - 运行 `swift test --package-path Packages/RightlyCore --filter ConfigStoreTests` 与 `AppDiscoveryTests`，全部通过。
+
+## Answer
+
+- 实现提交 `849b245`。RightlyCore 提供配置领域模型、`SystemEnvironment` 及终端与编辑器自动发现。首次加载生成默认菜单布局，并在 `Templates/` 中写入 `.txt` 和 `.md` 文件。
+- `ConfigStore` 以原子方式写入 UTF-8 JSON，迁移和导入前保留备份。较新版本进入只读状态，损坏的配置由 Host App 留存原文件并恢复默认值。导入审查报告缺失模板，并默认禁用 Custom Action。
+- `swift test --package-path Packages/RightlyCore` 在集成分支通过全部 10 个测试，其中 `ConfigStoreTests` 7 个、`AppDiscoveryTests` 1 个。发现测试覆盖 0、1、2、4 个已安装编辑器和四种终端探测结果。
