@@ -1,6 +1,6 @@
 # 08. 实现 Host App 菜单编排树与常驻 Inspector（含内联脚本测试器）
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 03, 04, 07
 Spec: [spec.md](../../finder-context-menu/spec.md)
 Prototype: [07-host-app-ui-prototype.html](../../finder-context-menu/prototypes/07-host-app-ui-prototype.html)
@@ -47,3 +47,10 @@ Decisions: [04-menu-hierarchy-and-organization-model.md](../../finder-context-me
 ## Verification
 
 - 编译并运行 **Host App**，测试树编辑、嵌套限制、> 8 项软提示、键盘快捷键、自定义 `.app` 选择及内联运行 Shell / AppleScript 脚本。
+
+## Answer
+
+- 实现提交 `6148310`，集成分支快进至 `8587ac9`。Host App 增加菜单树编辑、常驻 Inspector 和基于 `ActionExecutor` 的内联脚本测试器。菜单修改沿用 `ConfigStore` 的原子写入和 Darwin Notification 通知路径。
+- 集成分支通过 39 个自动化测试（33 个 RightlyCore、3 个 Finder Extension、1 个 Action Helper、2 个 Host App）。测试覆盖菜单组嵌套限制、同级排序，以及 Shell 和 AppleScript 对含空格及单引号路径的传递。
+- 未签名 Universal 构建成功，使用 `lipo` 确认 Host App、Finder Extension 和 Action Helper 均包含 arm64 与 x86_64，并确认 Host App 已启动。
+- 树编辑、拖拽、键盘快捷键、根级软提示、自定义 `.app` 选择和内联测试结果显示仍待在 Host App 中交互验证。使用签名包验证保存后已启用的 Finder Extension 实时刷新菜单，见 [Ticket 12](12-signing-notarized-dmg-and-os-smoke-verification.md)。
