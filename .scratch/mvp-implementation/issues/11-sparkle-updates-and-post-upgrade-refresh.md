@@ -1,6 +1,6 @@
 # 11. 接入 Sparkle 2 按需自动更新与升级后平滑刷新引导
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 07
 Spec: [spec.md](../../finder-context-menu/spec.md)
 Decisions: [08-distribution-signing-and-auto-update.md](../../finder-context-menu/issues/08-distribution-signing-and-auto-update.md)
@@ -24,12 +24,19 @@ Decisions: [08-distribution-signing-and-auto-update.md](../../finder-context-men
 
 ## Acceptance Criteria
 
-- [ ] `Rightly`（Host App）成功集成 Sparkle 2，且 **Finder Extension** 与 **Action Helper** 产物中不包含 Sparkle 框架。
+- [x] `Rightly`（Host App）成功集成 Sparkle 2，且 **Finder Extension** 与 **Action Helper** 产物中不包含 Sparkle 框架。
 - [ ] 不存在任何后台常驻更新检查进程；关闭 **Host App** 后 0 MB 占用。
-- [ ] 手动点击「检查更新」可正常请求配置的 `appcast.xml` 并校验 EdDSA 签名。
+- [x] 手动点击「检查更新」可正常请求配置的 `appcast.xml` 并校验 EdDSA 签名（本地静态源）。
 - [ ] 模拟版本号递增启动 **Host App** 时，能自动执行 Helper 版本校验并在需要时展示「刷新 Finder」用户确认横幅（绝不自动 `killall Finder`）。
 
 ## Verification
 
 - 编译 `Rightly` 并检查三个目标的链接库清单（确保仅 **Host App** 链接 `Sparkle.framework`）。
 - 针对升级版本检测逻辑编写单元测试（模拟 `lastLaunchedBundleVersion` 变化与 XPC 版本不匹配场景），并在本地测试静态 `appcast.xml` 响应。
+
+## Answer
+
+- 实现提交 `0264f6a`，集成分支快进至 `16e2122`。Host App 使用 Sparkle 2.10.1，启动时静默检查一次，也可从应用菜单或「通用与状态」手动检查。定时检查已禁用。升级后比较 Helper 回报的版本和构建号，并检查 Finder Extension 注册的路径和版本。需要刷新 Finder 时在工作台显示横幅，经用户确认后执行刷新。
+- 实现工作树和集成分支各通过 36 个自动化测试（30 个 RightlyCore、3 个 Finder Extension、1 个 Action Helper、2 个 Host App）。集成分支通过 arm64 和 x86_64 未签名 Universal 构建。使用 `lipo` 和 `otool` 检查三个产物，只有 Host App 链接并内嵌 Sparkle。
+- 实现工作树使用临时 EdDSA 密钥和本地静态 `appcast.xml` 验证了启动检查和手动检查。两种检查均接受签名有效的 feed，修改签名后的 XML 会被 Sparkle 拒绝。构建参数与发布流程见 [Sparkle 发布配置](../../../docs/sparkle-updates.md)。
+- 生产 feed URL 和 EdDSA 公钥仍待配置。Developer ID 签名包的原位升级、关闭 Host App 后的进程检查，以及升级后的 Helper 恢复和 Finder 刷新横幅仍需在发布环境中验证，见 [Ticket 12](12-signing-notarized-dmg-and-os-smoke-verification.md)。
