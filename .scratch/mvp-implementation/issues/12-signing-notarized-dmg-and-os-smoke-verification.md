@@ -1,0 +1,40 @@
+# 12. 签名公证打包流水线（Universal DMG + Homebrew Cask）与 macOS 14/15 真机冒烟验收
+
+Status: ready-for-human
+Blocked by: 05, 06, 10, 11
+Spec: [spec.md](../../finder-context-menu/spec.md)
+Decisions: [08-distribution-signing-and-auto-update.md](../../finder-context-menu/issues/08-distribution-signing-and-auto-update.md), [05-runtime-architecture-and-performance-budget.md](../../finder-context-menu/issues/05-runtime-architecture-and-performance-budget.md)
+
+## Goal
+
+固化从 Universal Binary 归档、Developer ID 签名与 Provisioning Profile 嵌入、Notarized DMG 打包（≤ 10 MB）、Sparkle `appcast.xml` 生成、Homebrew Tap Cask 模板到 macOS 14 / 15+ 真机端到端验收的完整发布闭环。
+
+> 注：发布脚本、CI 模板与 Homebrew Cask 模板可由 Agent 先行起草；涉及 Apple Developer ID 证书、Provisioning Profile、`notarytool` 凭据、Sparkle EdDSA 私钥及真实 Finder / 终端 / 编辑器真机冒烟需由人类在签名环境中完成。
+
+## Scope
+
+1. **标准化构建、签名与公证脚本（`Scripts/release.sh`）**
+   - `xcodegen generate` → `xcodebuild archive`（Universal `arm64` + `x86_64`，Release 配置）。
+   - 验证 **Host App**、**Finder Extension** 与 **Action Helper** 三目标均开启 Hardened Runtime、使用 Developer ID Application 签名，并嵌入匹配 `group.<reverse-dns>` 的 Developer ID Provisioning Profile。
+   - 生成分发 DMG 并校验包体积 **≤ 10 MB**。
+   - 执行 `xcrun notarytool submit --wait` 与 `xcrun stapler staple`，再用 `spctl -a -vv` 与 `codesign --verify --deep --strict` 校验。
+   - 使用 Sparkle `generate_appcast` / `sign_update` 生成带 EdDSA 签名的 `appcast.xml`。
+2. **Homebrew Tap Cask 模板**
+   - 提供自维护 Tap 的 `Casks/rightly.rb` 模板（指向 GitHub Releases Notarized DMG，附 `sha256`、`depends_on macos: ">= :sonoma"` 与 `zap` 清理规则）。
+3. **macOS 14 与 macOS 15+ 真机发布前冒烟清单**
+   - [ ] **FinderSync 跨 XPC 渲染与性能**：在空白目录、单文件、单文件夹、macOS Package、多选、外接盘与 iCloud Drive 右键弹出正常；`menu(for:)` P95 ≤ 5 ms（目标 < 1 ms）；**Finder Extension** Dirty Memory ≤ 25 MB（目标 ≤ 15 MB）。
+   - [ ] **进程内存与冷启动预算**：关闭 **Host App** 后进程完全退出（0 MB）；**Action Helper** XPC 冷启动派发 P95 ≤ 80 ms，空闲 ~30 秒后自动退出（0 MB）；剪贴板动作响应 ≤ 5 ms。
+   - [ ] **引导与诊断**：从 DMG 启动触发迁移警告；移入 `/Applications` 后 2 步 Onboarding 顺畅完成（含 macOS 14 与 macOS 15 系统设置路径核对）。
+   - [ ] **真实应用拉起**：实测 Ghostty、cmux（验证目录参数是否免 TCC 弹窗）、Warp、Terminal.app 与 OpenIDEA、VS Code 真实拉起及多选批量打开。
+   - [ ] **Sparkle 2 原位更新**：从旧签名包触发原位升级至新版本，验证升级后 Helper 校验与「刷新 Finder」横幅不静默杀 Finder。
+   - [ ] **Notarized DMG 体积**：最终公证后 DMG 体积 ≤ 10 MB，可在全新无开发者证书的 macOS 机器上通过 Gatekeeper 校验直接打开。
+
+## Acceptance Criteria
+
+- [ ] `Scripts/release.sh` 可一键产出通过 `notarytool`、`stapler`、`spctl` 与 `codesign` 校验的 Universal Notarized DMG（≤ 10 MB）及有效 `appcast.xml`。
+- [ ] `Casks/rightly.rb` 可在本地 `brew install --cask` 正常安装与卸载。
+- [ ] 上述 macOS 14 与 macOS 15+ 真机冒烟清单全部勾选通过。
+
+## Verification
+
+- 在签名环境执行 `Scripts/release.sh` 并记录产物体积、签名/公证校验输出与真机性能指标（Dirty Memory、右键延迟、XPC 冷启动延迟）。
