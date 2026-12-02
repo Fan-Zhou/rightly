@@ -1,6 +1,6 @@
 # 07. 实现 Host App 三栏工作台骨架、极简引导与通用/状态诊断页
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01, 02, 05
 Spec: [spec.md](../../finder-context-menu/spec.md)
 Prototype: [07-host-app-ui-prototype.html](../../finder-context-menu/prototypes/07-host-app-ui-prototype.html)
@@ -47,3 +47,9 @@ Decisions: [05-runtime-architecture-and-performance-budget.md](../../finder-cont
 ## Verification
 
 - 编译并运行 `Rightly`（Host App），手工验证窗口关闭即退出、导航切换、DMG/损坏横幅、导入含脚本 JSON 的安全弹窗行为与状态刷新。
+
+## Answer
+
+- 实现提交 `239c7a6`，集成分支快进至 `6d84e64`。Host App 实现三栏工作台、两步引导、标题栏 Finder Extension 状态、安装位置和配置状态横幅，以及诊断与配置导入导出。菜单编辑和模板管理分别由 Ticket 08 与 Ticket 09 完成。
+- 实现工作树在 macOS 上启动了 Host App，共通过 34 个自动化测试（30 个 RightlyCore、3 个 Finder Extension、1 个 Action Helper）。集成分支另行通过 `make smoke` 的 arm64 和 x86_64 未签名构建，以及 `make test` 的全部 30 个 RightlyCore 测试。
+- 交互验收仍需验证关闭窗口后进程退出、三栏导航与原型一致、切回应用后刷新引导和诊断状态、从 DMG 或 Downloads 启动及配置损坏或超前版本时显示正确横幅，以及通过文件面板导出、导入含 Custom Action 的配置时显示审查弹窗并默认禁用脚本。签名环境中的 Finder Extension 启用和 Action Helper 注册及 XPC 连通性仍需真机验证。
