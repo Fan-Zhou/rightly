@@ -1,6 +1,6 @@
 # 04. 实现 ActionExecutor 动作执行引擎与 XPC 协议契约（Seam 2）
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 02
 Spec: [spec.md](../../finder-context-menu/spec.md)
 Decisions: [03-mvp-action-catalog-and-context-rules.md](../../finder-context-menu/issues/03-mvp-action-catalog-and-context-rules.md), [06-custom-actions-and-new-file-templates.md](../../finder-context-menu/issues/06-custom-actions-and-new-file-templates.md), [10-terminal-and-editor-discovery-adapters.md](../../finder-context-menu/issues/10-terminal-and-editor-discovery-adapters.md)
@@ -29,8 +29,8 @@ Decisions: [03-mvp-action-catalog-and-context-rules.md](../../finder-context-men
 
 ## Acceptance Criteria
 
-- [ ] `ActionExecutor` 可在 **Action Helper** 与 **Host App** 测试运行器中无差别复用。
-- [ ] Seam 2 单元测试（真实临时目录 + 真实子进程 + 仅 mock `SystemEnvironment`）覆盖：
+- [x] `ActionExecutor` 可在 **Action Helper** 与 **Host App** 测试运行器中无差别复用。
+- [x] Seam 2 单元测试（真实临时目录 + 真实子进程 + 仅 mock `SystemEnvironment`）覆盖：
   - 模板原样拷贝（含二进制字节一致性）、重名 `Name 2.ext` / `Name 3.ext` 递增、只读目录失败通知、创建后触发 `activateFileViewerSelecting`。
   - Copy Path（普通与 `shellEscape = true`、多选 `\n` 拼接）与 Copy Filename。
   - Open in Terminal（空白/单文件夹/单文件父目录）与 Open With App 批量 URL 传参、Bundle ID 优先解析与缺失应用通知。
@@ -41,3 +41,9 @@ Decisions: [03-mvp-action-catalog-and-context-rules.md](../../finder-context-men
 ## Verification
 
 - 运行 `swift test --package-path Packages/RightlyCore --filter ActionExecutorTests`，所有真实 FS 与子进程测试稳定通过且无残留子进程。
+
+## Answer
+
+- 实现提交 `6801128`。`RightlyCore` 提供共享 `ActionExecutor`、Codable 请求与响应以及带 `ping` 的 XPC 协议。执行器支持五项内置动作与 Shell、AppleScript 自定义动作。
+- 新建文件通过 `fcopyfile` 从已打开的模板文件描述符复制到目标目录内的暂存文件，再以 `renamex_np` 和 `RENAME_EXCL` 原子发布。目标文件系统必须支持 `RENAME_EXCL`，发布失败时返回结构化错误并通知用户。
+- `swift test --package-path Packages/RightlyCore` 在集成分支通过全部 26 个测试，其中 10 个为 `ActionExecutorTests`。应用打开行为通过 `SystemEnvironment` 替身验证。真实终端启动、跨进程 XPC 通信以及 Helper 与 Host App 接入由后续运行时票据验证。
