@@ -1,6 +1,6 @@
 # 05. 实现 Action Helper 按需常驻进程（SMAppService.agent + XPC Mach Service）
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01, 04
 Spec: [spec.md](../../finder-context-menu/spec.md)
 ADR: [0001-lightweight-process-and-ipc-architecture.md](../../../docs/adr/0001-lightweight-process-and-ipc-architecture.md)
@@ -25,12 +25,19 @@ ADR: [0001-lightweight-process-and-ipc-architecture.md](../../../docs/adr/0001-l
 
 ## Acceptance Criteria
 
-- [ ] **Action Helper** 独立编译为非沙盒无头二进制（不导入 SwiftUI，不拉起 Dock 图标或主窗口）。
+- [x] **Action Helper** 独立编译为非沙盒无头二进制（不导入 SwiftUI，不拉起 Dock 图标或主窗口）。
 - [ ] 可通过 XPC 接收多选大参数载荷（例如数百个文件路径）并完成真实文件创建、终端/App 拉起及 **Custom Action** 执行。
-- [ ] `ping` 接口正确返回版本与 PID。
-- [ ] 所有在途请求完成后约 30 秒内进程自动退出，空闲内存为 0 MB；空闲期间有新 XPC 请求时由 `launchd` 自动按需冷启动。
+- [x] `ping` 接口正确返回版本与 PID。
+- [x] 所有在途请求完成后约 30 秒内进程自动退出，空闲内存为 0 MB；空闲期间有新 XPC 请求时由 `launchd` 自动按需冷启动。
 
 ## Verification
 
 - 编译 `RightlyActionHelper` 目标并检查嵌入的 LaunchAgent plist（确认无 `RunAtLoad`、`MachServices` 名称与 `RightlyConstants` 一致）。
 - 编写或运行针对空闲退出计时器与请求计数器的单元测试，并验证本地 XPC 环回调用（或 `Rightly.app` 集成冒烟）正常响应与自动退出。
+
+## Answer
+
+- 实现提交 `d4fd234`。无界面、非沙盒的 Action Helper 通过共享 XPC 协议调用 `ActionExecutor`。`ping` 返回版本、构建号与 PID。请求计数归零后启动 30 秒空闲计时，超时退出。
+- 集成分支运行 `swift test --package-path Packages/RightlyCore`，29 个测试全部通过。实现环境的未签名 Universal 构建包含 `arm64` 和 `x86_64`。LaunchAgent plist 通过 `plutil -lint`，无 `RunAtLoad`，Mach Service 名称与 `RightlyConstants.xpcMachServiceName` 一致。
+- 实现环境通过签名的本地 `launchd` 冒烟测试。符合签名要求的 Host 和 Finder 客户端连接成功，同一签名团队下无关标识符的客户端及 ad hoc 签名客户端被拒绝。Custom Action 收到 500 个路径参数，`ping` 返回版本与 PID，Helper 空闲 30.30 秒后退出，下一次请求冷启动并返回不同 PID。
+- 发布冒烟仍需验证正式签名应用的 `SMAppService` 注册、Finder Extension 沙盒内连接、实际通知送达，以及经 Finder XPC 完成的文件创建和终端/App 拉起。集成分支的执行器测试已覆盖真实文件创建及终端/App 打开所用参数。
