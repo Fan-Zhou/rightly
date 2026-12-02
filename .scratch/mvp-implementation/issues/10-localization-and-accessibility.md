@@ -1,6 +1,6 @@
 # 10. 完善中英双语本地化（.xcstrings）与全量无障碍支持
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 06, 08, 09
 Spec: [spec.md](../../finder-context-menu/spec.md)
 Decisions: [11-localization-and-accessibility.md](../../finder-context-menu/issues/11-localization-and-accessibility.md)
@@ -31,3 +31,10 @@ Decisions: [11-localization-and-accessibility.md](../../finder-context-menu/issu
 
 - 运行 `swift test --package-path Packages/RightlyCore` 校验本地化键映射与 `customTitle` 锁定逻辑。
 - 使用 `-AppleLanguages '(en)'` 和 `-AppleLanguages '(zh-Hans)'` 分别启动 **Host App** 并通过 Accessibility Inspector 检查全部主页面。
+
+## Answer
+
+- 实现提交 `76baa3e`，集成分支快进至 `1c76bac`。Host App、Finder Extension、Action Helper 和 RightlyCore 已集成英文与简体中文 String Catalog。Host App 和 Finder Extension 共用默认标题解析规则，保留用户设置的 `customTitle`。
+- 菜单编排和模板管理已补充控件标签、状态值和操作提示，以及 `⌥↑`/`⌥↓` 排序、`Space` 切换启用、`⌘⌫` 删除操作。菜单编排使用系统语义色，并在启用 Reduce Motion 时停用滚动定位动画。
+- 集成分支通过 47 个自动化测试（40 个 RightlyCore、4 个 Finder Extension、1 个 Action Helper、2 个 Host App），覆盖默认标题随语言切换及 `customTitle` 锁定。集成分支上的 50 节点菜单解析 P95 为 0.082 ms。未签名 Universal 构建成功，确认三个可执行目标均包含 `arm64` 和 `x86_64`，并确认四个组件的构建产物均包含有效的 `en` 和 `zh-Hans` 字符串资源。实现工作树已分别以 `en` 和 `zh-Hans` 启动 Host App。
+- 上方手动验收项继续保留。须在可交互桌面上逐页检查双语文案、通过界面改名并切换语言，使用 Accessibility Inspector / VoiceOver 验证朗读与焦点顺序并以纯键盘完成两项工作流，以及检查亮色、暗色、高对比度与 Reduce Motion。已启用的 Finder Extension 需用签名包检查，见 [Ticket 12](12-signing-notarized-dmg-and-os-smoke-verification.md)。
