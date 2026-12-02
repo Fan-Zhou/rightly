@@ -1,0 +1,105 @@
+name: Rightly
+options:
+  deploymentTarget:
+    macOS: '14.0'
+
+packages:
+  RightlyCore:
+    path: Packages/RightlyCore
+
+settings:
+  base:
+    ARCHS: arm64 x86_64
+    SWIFT_VERSION: '5.0'
+    MARKETING_VERSION: '0.1.0'
+    CURRENT_PROJECT_VERSION: '1'
+    ENABLE_HARDENED_RUNTIME: 'YES'
+    # Replace this placeholder with the App Group authorized by the signing profiles.
+    RIGHTLY_APP_GROUP_ID: group.example.rightly
+  configs:
+    Debug:
+      # A concrete run destination builds SwiftPM dependencies only for its active architecture.
+      ONLY_ACTIVE_ARCH: 'YES'
+    Release:
+      ONLY_ACTIVE_ARCH: 'NO'
+
+targets:
+  Rightly:
+    type: application
+    platform: macOS
+    sources:
+      - path: Rightly
+        excludes: [Info.plist, Rightly.entitlements]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.rightly
+        INFOPLIST_FILE: Rightly/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Rightly/Rightly.entitlements
+        ENABLE_APP_SANDBOX: 'NO'
+    dependencies:
+      - package: RightlyCore
+      - target: RightlyFinderExtension
+        embed: true
+        link: false
+      - target: RightlyActionHelper
+        embed: true
+        link: false
+        copy:
+          destination: executables
+    postBuildScripts:
+      - name: Embed Action Helper LaunchAgent
+        inputFiles:
+          - $(SRCROOT)/Config/com.example.rightly.action-helper.plist
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchAgents/com.example.rightly.action-helper.plist
+        # The App Group setting can change independently of the input plist.
+        basedOnDependencyAnalysis: false
+        showEnvVars: false
+        script: |
+          set -eu
+          mkdir -p "$(dirname "$SCRIPT_OUTPUT_FILE_0")"
+          cp "$SCRIPT_INPUT_FILE_0" "$SCRIPT_OUTPUT_FILE_0"
+          /usr/bin/plutil -replace MachServices -json "{\"${RIGHTLY_APP_GROUP_ID}.action-helper\":true}" "$SCRIPT_OUTPUT_FILE_0"
+
+  RightlyFinderExtension:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: RightlyFinderExtension
+        excludes: [Info.plist, RightlyFinderExtension.entitlements]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.rightly.finder-extension
+        INFOPLIST_FILE: RightlyFinderExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: RightlyFinderExtension/RightlyFinderExtension.entitlements
+        APPLICATION_EXTENSION_API_ONLY: 'YES'
+        ENABLE_APP_SANDBOX: 'YES'
+    dependencies:
+      - package: RightlyCore
+      - sdk: AppKit.framework
+      - sdk: Foundation.framework
+      - sdk: FinderSync.framework
+
+  RightlyActionHelper:
+    type: tool
+    platform: macOS
+    sources:
+      - path: RightlyActionHelper
+        excludes: [Info.plist, RightlyActionHelper.entitlements]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.rightly.action-helper
+        INFOPLIST_FILE: RightlyActionHelper/Info.plist
+        CREATE_INFOPLIST_SECTION_IN_BINARY: 'YES'
+        CODE_SIGN_ENTITLEMENTS: RightlyActionHelper/RightlyActionHelper.entitlements
+        ENABLE_APP_SANDBOX: 'NO'
+    dependencies:
+      - package: RightlyCore
+
+schemes:
+  Rightly:
+    build:
+      targets:
+        Rightly: all
+    run:
+      config: Debug
