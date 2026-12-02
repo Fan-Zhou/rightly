@@ -106,30 +106,11 @@ final class FinderSync: FIFinderSync {
 
     private func sendToHelper(_ request: ActionExecutionRequest) {
         let logger = logger
-        DispatchQueue.global(qos: .userInitiated).async {
+        Task(priority: .userInitiated) {
             do {
-                let payload = try JSONEncoder().encode(request)
-                let connection = NSXPCConnection(machServiceName: RightlyConstants.xpcMachServiceName)
-                connection.remoteObjectInterface = NSXPCInterface(with: ActionHelperXPCProtocol.self)
-                connection.resume()
-                let proxy = connection.remoteObjectProxyWithErrorHandler { error in
-                    connection.invalidate()
-                    logger.error("Action Helper transport failed: \(error.localizedDescription, privacy: .private)")
-                }
-                guard let helper = proxy as? ActionHelperXPCProtocol else {
-                    connection.invalidate()
-                    logger.error("Action Helper proxy does not implement the execution contract")
-                    return
-                }
-                helper.execute(payload) { reply in
-                    defer { connection.invalidate() }
-                    guard (try? JSONDecoder().decode(ActionExecutionResult.self, from: reply)) != nil else {
-                        logger.error("Action Helper returned an invalid execution result")
-                        return
-                    }
-                }
+                _ = try await ActionHelperClient().execute(request)
             } catch {
-                logger.error("Could not encode the action request")
+                logger.error("Action Helper transport failed: \(error.localizedDescription, privacy: .private)")
             }
         }
     }
