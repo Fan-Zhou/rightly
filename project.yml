@@ -44,8 +44,10 @@ targets:
       - target: RightlyActionHelper
         embed: true
         link: false
+        codeSign: true
         copy:
-          destination: executables
+          destination: wrapper
+          subpath: Contents/Library/LoginItems
     postBuildScripts:
       - name: Embed Action Helper LaunchAgent
         inputFiles:
@@ -81,7 +83,7 @@ targets:
       - sdk: FinderSync.framework
 
   RightlyActionHelper:
-    type: tool
+    type: application
     platform: macOS
     sources:
       - path: RightlyActionHelper
@@ -90,9 +92,22 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.rightly.action-helper
         INFOPLIST_FILE: RightlyActionHelper/Info.plist
-        CREATE_INFOPLIST_SECTION_IN_BINARY: 'YES'
         CODE_SIGN_ENTITLEMENTS: RightlyActionHelper/RightlyActionHelper.entitlements
         ENABLE_APP_SANDBOX: 'NO'
+        ENABLE_DEBUG_DYLIB: 'NO'
+    dependencies:
+      - package: RightlyCore
+
+  RightlyActionHelperTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - RightlyActionHelperTests
+      - path: RightlyActionHelper
+        excludes: [main.swift, Info.plist, RightlyActionHelper.entitlements]
+    settings:
+      GENERATE_INFOPLIST_FILE: 'YES'
+      PRODUCT_BUNDLE_IDENTIFIER: com.example.rightly.action-helper-tests
     dependencies:
       - package: RightlyCore
 
@@ -103,3 +118,6 @@ schemes:
         Rightly: all
     run:
       config: Debug
+    test:
+      targets:
+        - RightlyActionHelperTests
