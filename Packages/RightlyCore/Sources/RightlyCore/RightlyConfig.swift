@@ -1,0 +1,60 @@
+import Foundation
+
+public struct RightlyConfig: Codable, Equatable, Sendable {
+    public static let currentSchemaVersion = 1
+
+    public var schemaVersion: Int
+    public var settings: RightlySettings
+    public var menuLayout: [MenuNode]
+    public var fileTemplates: [FileTemplate]
+
+    public init(
+        schemaVersion: Int = Self.currentSchemaVersion,
+        settings: RightlySettings = .init(),
+        menuLayout: [MenuNode] = [],
+        fileTemplates: [FileTemplate] = []
+    ) {
+        self.schemaVersion = schemaVersion
+        self.settings = settings
+        self.menuLayout = menuLayout
+        self.fileTemplates = fileTemplates
+    }
+}
+
+public struct RightlySettings: Codable, Equatable, Sendable {
+    public var monitorNetworkVolumes: Bool
+    public var defaultTerminal: AppReference
+
+    public init(monitorNetworkVolumes: Bool = false, defaultTerminal: AppReference = .terminal) {
+        self.monitorNetworkVolumes = monitorNetworkVolumes
+        self.defaultTerminal = defaultTerminal
+    }
+}
+
+public struct AppReference: Codable, Equatable, Hashable, Sendable {
+    public static let terminal = AppReference(bundleIdentifier: "com.apple.Terminal")
+
+    public var bundleIdentifier: String
+    public var lastKnownPath: String?
+
+    public init(bundleIdentifier: String, lastKnownPath: String? = nil) {
+        self.bundleIdentifier = bundleIdentifier
+        self.lastKnownPath = lastKnownPath
+    }
+}
+
+public struct FileTemplate: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public var name: String
+    public var `extension`: String
+    public var relativePath: String
+    public var isEnabled: Bool
+
+    public init(id: String = UUID().uuidString, name: String, extension: String, relativePath: String, isEnabled: Bool = true) {
+        self.id = id
+        self.name = name
+        self.extension = `extension`
+        self.relativePath = relativePath
+        self.isEnabled = isEnabled
+    }
+}
