@@ -6,7 +6,21 @@ Rightly uses Sparkle in the Host App. It checks once per launch and also checks 
 
 Run `Scripts/release.sh --dry-run` on a Mac with Xcode and XcodeGen to build a Universal Release archive and check the unsigned DMG against the 10 MB limit. The script prints the output directory under `.build/release/`. The `-unsigned.dmg` is for local checks.
 
-For a distribution build, install the Developer ID Application certificate and its private key in an unlocked keychain and configure a `notarytool` keychain profile. Keep the three provisioning profile files and any Sparkle private key file outside the checkout. Export the following environment variables and run `Scripts/release.sh`.
+### Development-signed release with Sparkle updates
+
+When distributing without a Developer ID Application certificate or Apple notarization, run:
+
+```bash
+MARKETING_VERSION=0.1.1 CURRENT_PROJECT_VERSION=2 Scripts/release.sh --development
+```
+
+This mode signs all embedded targets and the DMG with your `Apple Development` certificate (auto-detected if a single identity is installed, or set `APPLE_DEVELOPMENT_IDENTITY`), embeds the Sparkle feed URL (`https://github.com/Fan-Zhou/rightly/releases/latest/download/appcast.xml`) and `SUPublicEDKey` from `project.yml`, verifies the public key against your Keychain Sparkle key, and generates a signed `appcast.xml` plus `.sha256`.
+
+Upload `Rightly-<version>-development.dmg`, `Rightly-<version>-development.dmg.sha256`, and `appcast.xml` to a **non-prerelease (Latest)** GitHub Release tagged `v<version>`. GitHub only resolves `/releases/latest/download/appcast.xml` for Latest releases (Pre-releases are ignored). Because the app is signed with the same `Apple Development` certificate and EdDSA key across versions, Sparkle in-app updates ("Check for Updates…") will detect, verify, and install newer releases automatically.
+
+### Developer ID notarized release
+
+For a full Developer ID distribution build, install the Developer ID Application certificate and its private key in an unlocked keychain and configure a `notarytool` keychain profile. Keep the three provisioning profile files and any Sparkle private key file outside the checkout. Export the following environment variables and run `Scripts/release.sh`.
 
 | Environment variable | Release value |
 | --- | --- |

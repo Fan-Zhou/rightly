@@ -3,18 +3,22 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: Scripts/release.sh [--dry-run] [--help]
+Usage: Scripts/release.sh [--development | --dry-run] [--help]
 
-Build a Universal Rightly release. With --dry-run, build and size-check an
-unsigned, non-distributable DMG without signing credentials or notarization.
+Build a Universal Rightly release.
+  (default)      Developer ID signed, Apple notarized DMG + signed Sparkle appcast.xml.
+  --development  Apple Development signed DMG (unnotarized) + signed Sparkle appcast.xml
+                 for GitHub Releases with working in-app Sparkle updates.
+  --dry-run      Unsigned, non-distributable DMG without signing credentials or appcast.
 See docs/sparkle-updates.md for release inputs and output paths.
 EOF
 }
 
-dry_run=false
+mode=production
 case "${1:-}" in
     --help|-h) usage; exit 0 ;;
-    --dry-run) dry_run=true ;;
+    --dry-run) mode=dry-run ;;
+    --development) mode=development ;;
     '') ;;
     *) usage >&2; exit 2 ;;
 esac
@@ -26,9 +30,40 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 plist() { /usr/bin/plutil -extract "$1" raw -o - "$2"; }
 
-if "$dry_run"; then
+configure_sparkle_key_args() {
+    sparkle_key_args=()
+    if [[ -n ${SPARKLE_ED_KEY_FILE:-} ]]; then
+        [[ -z ${SPARKLE_KEYCHAIN_ACCOUNT:-} ]] || fail 'Choose one Sparkle key source.'
+        [[ -f $SPARKLE_ED_KEY_FILE ]] || fail 'Sparkle private key file not found.'
+        sparkle_key_args=(--ed-key-file "$SPARKLE_ED_KEY_FILE")
+    elif [[ -n ${SPARKLE_KEYCHAIN_ACCOUNT:-} ]]; then
+        sparkle_key_args=(--account "$SPARKLE_KEYCHAIN_ACCOUNT")
+    fi
+}
+
+if [[ $mode == dry-run ]]; then
     RIGHTLY_HOST_BUNDLE_ID=${RIGHTLY_HOST_BUNDLE_ID:-com.example.rightly}
     RIGHTLY_APP_GROUP_ID=${RIGHTLY_APP_GROUP_ID:-group.example.rightly}
+elif [[ $mode == development ]]; then
+    RIGHTLY_HOST_BUNDLE_ID=${RIGHTLY_HOST_BUNDLE_ID:-com.example.rightly}
+    RIGHTLY_APP_GROUP_ID=${RIGHTLY_APP_GROUP_ID:-group.example.rightly}
+    GITHUB_RELEASE_REPO=${GITHUB_RELEASE_REPO:-Fan-Zhou/rightly}
+    [[ $GITHUB_RELEASE_REPO =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]] || fail 'Expected owner/repo for GITHUB_RELEASE_REPO.'
+    if [[ -z ${APPLE_DEVELOPMENT_IDENTITY:-} ]]; then
+        dev_identities=()
+        while IFS= read -r identity; do
+            [[ -n $identity ]] && dev_identities+=("$identity")
+        done < <(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p')
+        if (( ${#dev_identities[@]} == 1 )); then
+            APPLE_DEVELOPMENT_IDENTITY="${dev_identities[0]}"
+        elif (( ${#dev_identities[@]} == 0 )); then
+            fail 'No Apple Development signing identity found. Install one or set APPLE_DEVELOPMENT_IDENTITY.'
+        else
+            fail 'Multiple Apple Development signing identities found. Set APPLE_DEVELOPMENT_IDENTITY explicitly.'
+        fi
+    fi
+    [[ $APPLE_DEVELOPMENT_IDENTITY == 'Apple Development: '* ]] || fail 'Use the full Apple Development identity name.'
+    configure_sparkle_key_args
 else
     : "${RIGHTLY_HOST_BUNDLE_ID:?Set the Host App bundle ID}"
     : "${RIGHTLY_APP_GROUP_ID:?Set the App Group ID}"
@@ -49,14 +84,7 @@ else
     for profile in "$HOST_PROFILE" "$FINDER_PROFILE" "$HELPER_PROFILE"; do
         [[ -f $profile ]] || fail "Provisioning profile not found: $profile"
     done
-    sparkle_key_args=()
-    if [[ -n ${SPARKLE_ED_KEY_FILE:-} ]]; then
-        [[ -z ${SPARKLE_KEYCHAIN_ACCOUNT:-} ]] || fail 'Choose one Sparkle key source.'
-        [[ -f $SPARKLE_ED_KEY_FILE ]] || fail 'Sparkle private key file not found.'
-        sparkle_key_args=(--ed-key-file "$SPARKLE_ED_KEY_FILE")
-    elif [[ -n ${SPARKLE_KEYCHAIN_ACCOUNT:-} ]]; then
-        sparkle_key_args=(--account "$SPARKLE_KEYCHAIN_ACCOUNT")
-    fi
+    configure_sparkle_key_args
 fi
 
 [[ $RIGHTLY_HOST_BUNDLE_ID =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail 'Invalid Host App bundle ID.'
@@ -79,11 +107,12 @@ derived_data="$build_dir/DerivedData"
 release_args=("RIGHTLY_HOST_BUNDLE_ID=$RIGHTLY_HOST_BUNDLE_ID" "RIGHTLY_APP_GROUP_ID=$RIGHTLY_APP_GROUP_ID")
 if [[ -n ${MARKETING_VERSION:-} ]]; then release_args+=("MARKETING_VERSION=$MARKETING_VERSION"); fi
 if [[ -n ${CURRENT_PROJECT_VERSION:-} ]]; then release_args+=("CURRENT_PROJECT_VERSION=$CURRENT_PROJECT_VERSION"); fi
-if ! "$dry_run"; then
+if [[ $mode != dry-run ]]; then
     release_url="https://github.com/$GITHUB_RELEASE_REPO"
-    download_prefix="$release_url/releases/download/v$MARKETING_VERSION/"
-    release_args+=("RIGHTLY_SPARKLE_FEED_URL=$release_url/releases/latest/download/appcast.xml"
-                  "RIGHTLY_SPARKLE_PUBLIC_ED_KEY=$RIGHTLY_SPARKLE_PUBLIC_ED_KEY")
+    release_args+=("RIGHTLY_SPARKLE_FEED_URL=$release_url/releases/latest/download/appcast.xml")
+    if [[ -n ${RIGHTLY_SPARKLE_PUBLIC_ED_KEY:-} ]]; then
+        release_args+=("RIGHTLY_SPARKLE_PUBLIC_ED_KEY=$RIGHTLY_SPARKLE_PUBLIC_ED_KEY")
+    fi
 fi
 
 xcodegen generate
@@ -186,12 +215,37 @@ if leaf.read_bytes() not in plistlib.loads(profile.read_bytes())['DeveloperCerti
 PY
 }
 
-if ! "$dry_run"; then
+sign_dev_target() {
+    local bundle=$1 target=$2 entitlements
+    entitlements="$work/$target.entitlements"
+    python3 - "$target/$target.entitlements" "$entitlements" "$RIGHTLY_APP_GROUP_ID" <<'PY'
+import plistlib
+import sys
+
+source_path, output_path, group = sys.argv[1:]
+with open(source_path, 'rb') as stream:
+    entitlements = plistlib.load(stream)
+entitlements['com.apple.security.application-groups'] = [group]
+with open(output_path, 'wb') as stream:
+    plistlib.dump(entitlements, stream)
+PY
+    codesign --sign "$APPLE_DEVELOPMENT_IDENTITY" --force --entitlements "$entitlements" "$bundle"
+}
+
+if [[ $mode == production ]]; then
     # Xcode's unsigned archive embeds everything first. Sign inside out, with no deep re-signing.
     for code in "${sparkle_code[@]}"; do sign_code --preserve-metadata=identifier,entitlements "$code"; done
     sign_target "$finder" RightlyFinderExtension "$FINDER_PROFILE"
     sign_target "$helper" RightlyActionHelper "$HELPER_PROFILE"
     sign_target "$app" Rightly "$HOST_PROFILE"
+    codesign --verify --deep --strict --verbose=2 "$app"
+elif [[ $mode == development ]]; then
+    for code in "${sparkle_code[@]}"; do
+        codesign --sign "$APPLE_DEVELOPMENT_IDENTITY" --force --preserve-metadata=identifier,entitlements "$code"
+    done
+    sign_dev_target "$finder" RightlyFinderExtension
+    sign_dev_target "$helper" RightlyActionHelper
+    sign_dev_target "$app" Rightly
     codesign --verify --deep --strict --verbose=2 "$app"
 fi
 
@@ -199,7 +253,11 @@ version=$(plist CFBundleShortVersionString "$app/Contents/Info.plist")
 mkdir "$work/staging" "$work/output"
 ditto "$app" "$work/staging/Rightly.app"
 ln -s /Applications "$work/staging/Applications"
-if "$dry_run"; then dmg_name="Rightly-$version-unsigned.dmg"; else dmg_name="Rightly-$version.dmg"; fi
+case "$mode" in
+    dry-run) dmg_name="Rightly-$version-unsigned.dmg" ;;
+    development) dmg_name="Rightly-$version-development.dmg" ;;
+    production) dmg_name="Rightly-$version.dmg" ;;
+esac
 dmg="$work/output/$dmg_name"
 hdiutil create -quiet -fs HFS+ -volname Rightly -format UDBZ -srcfolder "$work/staging" "$dmg"
 
@@ -211,7 +269,7 @@ check_dmg_size() {
 }
 
 check_dmg_size
-if ! "$dry_run"; then
+if [[ $mode == production ]]; then
     codesign --sign "$DEVELOPER_ID_APPLICATION" --timestamp "$dmg"
     xcrun notarytool submit "$dmg" --wait --keychain-profile "$NOTARY_KEYCHAIN_PROFILE" \
         --output-format json | tee "$work/notary-result.json"
@@ -222,11 +280,26 @@ if ! "$dry_run"; then
     codesign --verify --strict --verbose=2 "$dmg"
     spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
     check_dmg_size
+elif [[ $mode == development ]]; then
+    codesign --sign "$APPLE_DEVELOPMENT_IDENTITY" --force "$dmg"
+    codesign --verify --strict --verbose=2 "$dmg"
+    check_dmg_size
+fi
 
+if [[ $mode != dry-run ]]; then
+    download_prefix="$release_url/releases/download/v$version/"
     tools="$derived_data/SourcePackages/artifacts/sparkle/Sparkle/bin"
     feed="$work/output/appcast.xml"
+    generate_keys="$tools/generate_keys"
     generate_appcast="$tools/generate_appcast"
     sign_update="$tools/sign_update"
+    embedded_pub_key=$(plist SUPublicEDKey "$app/Contents/Info.plist")
+    [[ -n $embedded_pub_key ]] || fail 'SUPublicEDKey is missing from Rightly.app Info.plist.'
+    if [[ -z ${SPARKLE_ED_KEY_FILE:-} ]]; then
+        keychain_pub_key=$("$generate_keys" ${sparkle_key_args[@]+"${sparkle_key_args[@]}"} -p)
+        [[ $embedded_pub_key == "$keychain_pub_key" ]] \
+            || fail "SUPublicEDKey in Info.plist ($embedded_pub_key) does not match Keychain Sparkle public key ($keychain_pub_key)."
+    fi
     # Bash 3.2 treats an empty array as unset under nounset.
     "$generate_appcast" ${sparkle_key_args[@]+"${sparkle_key_args[@]}"} \
         --maximum-deltas 0 --download-url-prefix "$download_prefix" "$work/output"
@@ -251,3 +324,7 @@ fi
 output="$build_dir/release-${work##*.}"
 mv "$work/output" "$output"
 printf 'Release artifacts: %s\n' "$output"
+if [[ $mode == development ]]; then
+    printf 'Publish %s, %s, and appcast.xml to a non-prerelease (Latest) GitHub Release tagged v%s.\n' \
+        "$dmg_name" "$dmg_name.sha256" "$version"
+fi
