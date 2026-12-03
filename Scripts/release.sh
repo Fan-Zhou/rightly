@@ -255,8 +255,7 @@ ditto "$app" "$work/staging/Rightly.app"
 ln -s /Applications "$work/staging/Applications"
 case "$mode" in
     dry-run) dmg_name="Rightly-$version-unsigned.dmg" ;;
-    development) dmg_name="Rightly-$version-development.dmg" ;;
-    production) dmg_name="Rightly-$version.dmg" ;;
+    development|production) dmg_name="Rightly-$version.dmg" ;;
 esac
 dmg="$work/output/$dmg_name"
 hdiutil create -quiet -fs HFS+ -volname Rightly -format UDBZ -srcfolder "$work/staging" "$dmg"
