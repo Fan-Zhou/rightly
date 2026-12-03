@@ -47,7 +47,14 @@ public struct ResolvedMenuSnapshot: Equatable, Sendable {
 
 public enum MenuResolutionEngine {
     /// Resolves the layout and its click targets from in-memory inputs.
-    public static func resolve(config: RightlyConfig, context: SelectionContext) -> ResolvedMenuSnapshot {
+    public static func resolve(
+        config: RightlyConfig,
+        context: SelectionContext,
+        surface: MenuSurface = .finderWindow
+    ) -> ResolvedMenuSnapshot {
+        if surface == .sidebar, !config.settings.enableSidebarMenu {
+            return ResolvedMenuSnapshot(nodes: [], invocationsByTag: [:])
+        }
         let maximumSubmenuDepth = MenuLayoutEditor.maximumSubmenuDepth
         let enabledTemplates = config.fileTemplates.filter(\.isEnabled)
         lazy var templateTitles = FileTemplate.choiceTitles(for: enabledTemplates)
@@ -92,7 +99,10 @@ public enum MenuResolutionEngine {
 
             for node in nodes {
                 let properties = node.properties
-                guard properties.isEnabled, properties.selectionContext.matches(context) else { continue }
+                guard properties.isEnabled else { continue }
+                if surface == .finderWindow {
+                    guard properties.selectionContext.matches(context) else { continue }
+                }
 
                 let visible: ResolvedMenuNode
                 switch node {
@@ -119,7 +129,7 @@ public enum MenuResolutionEngine {
             return resolved
         }
 
-        let nodes = resolveLevel(config.menuLayout, depth: 0)
+        let nodes = resolveLevel(config[layout: surface], depth: 0)
         return ResolvedMenuSnapshot(nodes: nodes, invocationsByTag: invocations)
     }
 }

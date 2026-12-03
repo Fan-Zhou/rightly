@@ -1,33 +1,59 @@
 import Foundation
 
+public enum MenuSurface: String, Codable, CaseIterable, Sendable {
+    case finderWindow
+    case sidebar
+}
+
 public struct RightlyConfig: Codable, Equatable, Sendable {
-    public static let currentSchemaVersion = 1
+    public static let currentSchemaVersion = 2
 
     public var schemaVersion: Int
     public var settings: RightlySettings
     public var menuLayout: [MenuNode]
+    public var sidebarMenuLayout: [MenuNode]
     public var fileTemplates: [FileTemplate]
 
     public init(
         schemaVersion: Int = Self.currentSchemaVersion,
         settings: RightlySettings = .init(),
         menuLayout: [MenuNode] = [],
+        sidebarMenuLayout: [MenuNode] = [],
         fileTemplates: [FileTemplate] = []
     ) {
         self.schemaVersion = schemaVersion
         self.settings = settings
         self.menuLayout = menuLayout
+        self.sidebarMenuLayout = sidebarMenuLayout
         self.fileTemplates = fileTemplates
+    }
+}
+
+public extension RightlyConfig {
+    subscript(layout surface: MenuSurface) -> [MenuNode] {
+        get { surface == .finderWindow ? menuLayout : sidebarMenuLayout }
+        set {
+            switch surface {
+            case .finderWindow: menuLayout = newValue
+            case .sidebar: sidebarMenuLayout = newValue
+            }
+        }
     }
 }
 
 public struct RightlySettings: Codable, Equatable, Sendable {
     public var monitorNetworkVolumes: Bool
     public var defaultTerminal: AppReference
+    public var enableSidebarMenu: Bool
 
-    public init(monitorNetworkVolumes: Bool = false, defaultTerminal: AppReference = .terminal) {
+    public init(
+        monitorNetworkVolumes: Bool = false,
+        defaultTerminal: AppReference = .terminal,
+        enableSidebarMenu: Bool = true
+    ) {
         self.monitorNetworkVolumes = monitorNetworkVolumes
         self.defaultTerminal = defaultTerminal
+        self.enableSidebarMenu = enableSidebarMenu
     }
 }
 

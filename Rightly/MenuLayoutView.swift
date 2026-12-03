@@ -6,22 +6,24 @@ import UniformTypeIdentifiers
 
 struct MenuLayoutView: View {
     @ObservedObject var model: HostWorkbenchModel
+    @Binding var surface: MenuSurface
     @Binding var selection: String?
     @FocusState private var treeFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
-    @State private var collapsedGroups: Set<String> = []
+    @State private var collapsedGroups: [MenuSurface: Set<String>] = [:]
     @State private var hoveredID: String?
     @State private var dragScope = UUID()
     @State private var saveError: String?
 
-    private var layout: MenuLayoutEditor { MenuLayoutEditor(model.config?.menuLayout ?? []) }
+    private var layout: MenuLayoutEditor { MenuLayoutEditor(model.config?[layout: surface] ?? []) }
+    private var sidebarMenuEnabled: Bool { model.config?.settings.enableSidebarMenu ?? true }
 
     private var rows: [Row] {
         func visibleRows(_ nodes: [MenuNode], depth: Int) -> [Row] {
             nodes.flatMap { node -> [Row] in
                 let row = Row(node: node, depth: depth)
-                guard let children = node.groupChildren, !collapsedGroups.contains(node.id) else { return [row] }
+                guard let children = node.groupChildren, !isCollapsed(node.id) else { return [row] }
                 return [row] + visibleRows(children, depth: depth + 1)
             }
         }
@@ -30,21 +32,52 @@ struct MenuLayoutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Menu Layout").font(.headline).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Menu { additions(at: .rootEnd, depth: 0) } label: {
-                    Label("Add Menu Item", systemImage: "plus")
-                        .labelStyle(.iconOnly)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Menu Layout").font(.headline).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Menu { additions(at: .rootEnd, depth: 0) } label: {
+                        Label("Add Menu Item", systemImage: "plus")
+                            .labelStyle(.iconOnly)
+                    }
+                    .fixedSize()
+                    .accessibilityLabel("Add Menu Item")
+                    .accessibilityHint("Adds a top-level menu item")
+                    .help("Add a top-level menu item")
+                    .disabled(!model.canEditConfig)
                 }
-                .fixedSize()
-                .accessibilityLabel("Add Menu Item")
-                .accessibilityHint("Adds a top-level menu item")
-                .help("Add a top-level menu item")
-                .disabled(!model.canEditConfig)
+                Picker("Menu Surface", selection: $surface) {
+                    Text("Finder Window").tag(MenuSurface.finderWindow)
+                    Text("Sidebar").tag(MenuSurface.sidebar)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("Menu Surface")
+                .accessibilityHint("Choose which Finder menu layout to edit")
+                if surface == .sidebar {
+                    Toggle("Enable Sidebar Menu", isOn: Binding(
+                        get: { sidebarMenuEnabled },
+                        set: { setSidebarMenuEnabled($0) }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .accessibilityHint("Controls whether Rightly appears when right-clicking items in Finder’s sidebar")
+                    .disabled(!model.canEditConfig)
+                }
             }
             .padding(12)
             Divider()
+
+            if surface == .sidebar, !sidebarMenuEnabled {
+                Label("Sidebar context menu is currently off. Your layout is preserved and can still be edited.",
+                      systemImage: "eye.slash")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                    .padding([.horizontal, .top], 8)
+            }
 
             let enabledRootCount = layout.nodes.filter(\.isEnabled).count
             if enabledRootCount > 8 {
@@ -62,7 +95,9 @@ struct MenuLayoutView: View {
                 ScrollView {
                     LazyVStack(spacing: 1) {
                         if rows.isEmpty {
-                            Text("Add a menu item to start building your Finder menu.")
+                            Text(surface == .sidebar
+                                 ? "Add a menu item to start building your Sidebar menu."
+                                 : "Add a menu item to start building your Finder menu.")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -108,14 +143,14 @@ struct MenuLayoutView: View {
         return HStack(spacing: 6) {
             if row.node.groupChildren != nil {
                 Button {
-                    setExpanded(collapsedGroups.contains(row.id), for: row.id)
+                    setExpanded(isCollapsed(row.id), for: row.id)
                 } label: {
-                    Image(systemName: collapsedGroups.contains(row.id) ? "chevron.right" : "chevron.down")
+                    Image(systemName: isCollapsed(row.id) ? "chevron.right" : "chevron.down")
                         .font(.system(size: 9, weight: .semibold))
                         .frame(width: 14, height: 24)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(collapsedGroups.contains(row.id)
+                .accessibilityLabel(isCollapsed(row.id)
                                     ? Text("Expand \(row.node.displayTitle)") : Text("Collapse \(row.node.displayTitle)"))
             } else {
                 Color.clear.frame(width: 14)
@@ -139,7 +174,7 @@ struct MenuLayoutView: View {
             .accessibilityAddTraits(selected ? .isSelected : [])
 
             if model.canEditConfig {
-                title.draggable(MenuItemDrag(id: row.id, scope: dragScope))
+                title.draggable(MenuItemDrag(id: row.id, scope: dragScope, surface: surface))
             } else {
                 title
             }
@@ -199,7 +234,7 @@ struct MenuLayoutView: View {
 
     private func rowStatus(_ row: Row) -> Text {
         if row.node.groupChildren != nil {
-            return collapsedGroups.contains(row.id) ? Text("Collapsed Menu Group") : Text("Expanded Menu Group")
+            return isCollapsed(row.id) ? Text("Collapsed Menu Group") : Text("Expanded Menu Group")
         }
         return row.node.isEnabled ? Text("Enabled") : Text("Disabled")
     }
@@ -282,9 +317,15 @@ struct MenuLayoutView: View {
 
     @discardableResult
     private func save(_ edit: (inout MenuLayoutEditor) -> Bool) -> Bool {
-        do { return try model.editMenuLayout(edit) } catch {
+        do { return try model.editMenuLayout(for: surface, edit) } catch {
             saveError = error.localizedDescription
             return false
+        }
+    }
+
+    private func setSidebarMenuEnabled(_ enabled: Bool) {
+        do { try model.setSidebarMenuEnabled(enabled) } catch {
+            saveError = error.localizedDescription
         }
     }
 
@@ -293,25 +334,38 @@ struct MenuLayoutView: View {
         treeFocused = true
     }
 
+    private func isCollapsed(_ id: String) -> Bool {
+        collapsedGroups[surface]?.contains(id) == true
+    }
+
+    private func setCollapsed(_ collapsed: Bool, for id: String) {
+        if collapsed {
+            collapsedGroups[surface, default: []].insert(id)
+        } else {
+            collapsedGroups[surface]?.remove(id)
+        }
+    }
+
     private func setExpanded(_ expanded: Bool, for id: String) {
-        if expanded { collapsedGroups.remove(id) } else { collapsedGroups.insert(id) }
+        setCollapsed(!expanded, for: id)
         select(id)
     }
 
     private func add(_ node: MenuNode, at destination: MenuLayoutEditor.Destination) {
         guard save({ $0.insert(node, at: destination) }) else { return }
-        if case .inside(let parent) = destination { collapsedGroups.remove(parent) }
+        if case .inside(let parent) = destination { setCollapsed(false, for: parent) }
         select(node.id)
     }
 
     private func dropItem(_ items: [MenuItemDrag], at destination: MenuLayoutEditor.Destination) -> Bool {
-        guard items.count == 1, let item = items.first, item.scope == dragScope else { return false }
+        guard items.count == 1, let item = items.first,
+              item.scope == dragScope, item.surface == surface else { return false }
         if layout.exceedsSubmenuDepth(item.id, at: destination) {
             saveError = String(localized: "Move the item higher in the Menu Layout to leave room for its submenus.")
             return false
         }
         guard save({ $0.move(item.id, to: destination) }) else { return false }
-        if case .inside(let parent) = destination { collapsedGroups.remove(parent) }
+        if case .inside(let parent) = destination { setCollapsed(false, for: parent) }
         select(item.id)
         return true
     }
@@ -342,7 +396,7 @@ struct MenuLayoutView: View {
 
     private func move(_ id: String, to destination: MenuLayoutEditor.Destination) {
         guard save({ $0.move(id, to: destination) }) else { return }
-        if case .inside(let parent) = destination { collapsedGroups.remove(parent) }
+        if case .inside(let parent) = destination { setCollapsed(false, for: parent) }
         select(id)
     }
 
@@ -371,7 +425,7 @@ struct MenuLayoutView: View {
             }
         case (.rightArrow, []):
             guard let selection, let children = layout.item(selection)?.groupChildren else { return .ignored }
-            if collapsedGroups.contains(selection) {
+            if isCollapsed(selection) {
                 setExpanded(true, for: selection)
             } else if let child = children.first {
                 select(child.id)
@@ -380,7 +434,7 @@ struct MenuLayoutView: View {
             let visible = rows
             guard let index = visible.firstIndex(where: { $0.id == selection }) else { return .ignored }
             let row = visible[index]
-            if row.node.groupChildren != nil, !collapsedGroups.contains(row.id) {
+            if row.node.groupChildren != nil, !isCollapsed(row.id) {
                 setExpanded(false, for: row.id)
             } else if let parent = visible[..<index].last(where: { $0.depth < row.depth }) {
                 select(parent.id)
@@ -414,6 +468,7 @@ struct MenuLayoutView: View {
 private struct MenuItemDrag: Codable, Transferable {
     let id: String
     let scope: UUID
+    let surface: MenuSurface
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: UTType(exportedAs: "\(RightlyConstants.hostAppBundleID).menu-layout-item", conformingTo: .data))

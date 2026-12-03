@@ -64,6 +64,29 @@ final class AppDiscoveryTests: XCTestCase {
             for node in editorNodes {
                 XCTAssertEqual(node.selectionContext, .init(targetKinds: [.background, .file, .folder], selectionCount: .any))
             }
+
+            XCTAssertTrue(config.settings.enableSidebarMenu)
+            XCTAssertEqual(config.sidebarMenuLayout.first?.localizationKey, "menu.openInTerminal")
+            XCTAssertEqual(config.sidebarMenuLayout.last?.localizationKey, "menu.copyPath")
+            XCTAssertEqual(config.sidebarMenuLayout.count, scenario.editors.isEmpty ? 2 : 3)
+            XCTAssertFalse(config.sidebarMenuLayout.contains {
+                $0.localizationKey == "menu.newFile" || $0.localizationKey == "menu.copyFilename"
+            })
+            let sidebarEditorNodes: [MenuNode]
+            if scenario.editors.count == 1 {
+                sidebarEditorNodes = [config.sidebarMenuLayout[1]]
+            } else if case let .group(properties, children) = config.sidebarMenuLayout[1] {
+                XCTAssertEqual(properties.localizationKey, "menu.openInEditor")
+                sidebarEditorNodes = children
+            } else {
+                XCTFail("Multiple editors should be inside the Open in Editor Menu Group in sidebarMenuLayout")
+                continue
+            }
+            let sidebarEditors = sidebarEditorNodes.compactMap { node -> String? in
+                guard case let .action(_, .openWithApp(app)) = node else { return nil }
+                return app.bundleIdentifier
+            }
+            XCTAssertEqual(sidebarEditors, scenario.editors)
         }
     }
 }

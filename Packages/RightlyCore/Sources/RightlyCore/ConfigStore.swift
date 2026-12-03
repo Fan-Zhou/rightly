@@ -63,8 +63,10 @@ public struct ConfigStore {
             }
 
             try merge(\.menuLayout)
+            try merge(\.sidebarMenuLayout)
             try merge(\.settings.monitorNetworkVolumes)
             try merge(\.settings.defaultTerminal)
+            try merge(\.settings.enableSidebarMenu)
             try merge(\.fileTemplates)
             guard merged != current else { return (current, false) }
             if merged.fileTemplates != current.fileTemplates { try validateTemplatePaths(in: merged) }
@@ -91,7 +93,7 @@ public struct ConfigStore {
         let json: Data
         if version < RightlyConfig.currentSchemaVersion {
             try ConfigFile.requireUTF8(original)
-            config = try ConfigMigration.migrate(original, from: version)
+            config = try ConfigMigration.migrate(original, from: version, environment: environment)
             json = try ConfigFile.encode(config)
         } else {
             try requireCurrentVersion(version)
@@ -156,7 +158,7 @@ public struct ConfigStore {
     private func migrate(_ data: Data, from version: Int) throws -> ConfigLoadResult {
         let config: RightlyConfig
         do {
-            config = try ConfigMigration.migrate(data, from: version)
+            config = try ConfigMigration.migrate(data, from: version, environment: environment)
         } catch ConfigStoreError.migrationRequired(let version) {
             throw ConfigStoreError.migrationRequired(version)
         } catch {

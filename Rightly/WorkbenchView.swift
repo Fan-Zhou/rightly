@@ -1,4 +1,5 @@
 import AppKit
+import RightlyCore
 import SwiftUI
 
 struct WorkbenchView: View {
@@ -26,7 +27,15 @@ struct WorkbenchView: View {
 
     @ObservedObject var model: HostWorkbenchModel
     @State private var page: Page? = .menu
-    @State private var selectedMenuItemID: String?
+    @State private var menuSurface: MenuSurface = .finderWindow
+    @State private var selectedMenuItemIDs: [MenuSurface: String] = [:]
+
+    private var selectedMenuItemID: Binding<String?> {
+        Binding(
+            get: { selectedMenuItemIDs[menuSurface] },
+            set: { selectedMenuItemIDs[menuSurface] = $0 }
+        )
+    }
 
     var body: some View {
         NavigationSplitView {
@@ -49,9 +58,9 @@ struct WorkbenchView: View {
                 switch page ?? .menu {
                 case .menu:
                     HSplitView {
-                        MenuLayoutView(model: model, selection: $selectedMenuItemID)
+                        MenuLayoutView(model: model, surface: $menuSurface, selection: selectedMenuItemID)
                             .frame(minWidth: 260, maxHeight: .infinity)
-                        MenuInspectorView(model: model, selection: selectedMenuItemID) {
+                        MenuInspectorView(model: model, surface: menuSurface, selection: selectedMenuItemIDs[menuSurface]) {
                             page = .templates
                         }
                         .frame(minWidth: 280, idealWidth: 330, maxHeight: .infinity)

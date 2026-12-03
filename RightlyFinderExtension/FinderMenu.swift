@@ -4,11 +4,18 @@ import RightlyCore
 
 /// Builds a native menu and retains only the click targets for the most recent menu.
 final class FinderMenu {
+    private struct PendingInvocation {
+        let invocation: ResolvedActionInvocation
+        let isSidebarTarget: Bool
+    }
+
     private var lastTag = 0
-    private var invocations: [Int: ResolvedActionInvocation] = [:]
+    private var invocations: [Int: PendingInvocation] = [:]
 
     static func supports(_ kind: FIMenuKind) -> Bool {
-        kind == .contextualMenuForItems || kind == .contextualMenuForContainer
+        kind == .contextualMenuForItems
+            || kind == .contextualMenuForContainer
+            || kind == .contextualMenuForSidebar
     }
 
     func build(
@@ -18,7 +25,8 @@ final class FinderMenu {
         invocations.removeAll(keepingCapacity: true)
         guard let context = selectionContext(kind, targetedURL: targetedURL, selectedURLs: selectedURLs,
                                              snapshot: snapshot) else { return nil }
-        let resolved = MenuResolutionEngine.resolve(config: snapshot.config, context: context)
+        let surface: MenuSurface = kind == .contextualMenuForSidebar ? .sidebar : .finderWindow
+        let resolved = MenuResolutionEngine.resolve(config: snapshot.config, context: context, surface: surface)
         guard !resolved.nodes.isEmpty,
               resolved.invocationsByTag.count <= Int(Int32.max) - lastTag else { return nil }
 
@@ -26,14 +34,18 @@ final class FinderMenu {
         let tagOffset = lastTag
         lastTag += resolved.invocationsByTag.count
         for (tag, invocation) in resolved.invocationsByTag {
-            invocations[tagOffset + tag] = invocation
+            invocations[tagOffset + tag] = PendingInvocation(
+                invocation: invocation,
+                isSidebarTarget: kind == .contextualMenuForSidebar
+            )
         }
         return render(resolved.nodes, title: "", snapshot: snapshot, tagOffset: tagOffset, action: action)
     }
 
     func perform(tag: Int, writeToPasteboard: (String) -> Void, dispatch: (ActionExecutionRequest) -> Void) {
-        guard let invocation = invocations[tag] else { return }
-        let container = invocation.context.containerURL
+        guard let pending = invocations[tag] else { return }
+        let invocation = pending.invocation
+        var container = invocation.context.containerURL
         let items = invocation.context.selectedItems
         let urls = items.map(\.url)
 
@@ -44,7 +56,17 @@ final class FinderMenu {
         case .copyFilename:
             writeToPasteboard(ActionExecutor.copyFilenameText(selectedURLs: urls))
         case .newFile, .openInTerminal, .openWithApp, .shellScript, .appleScript:
-            let metadata = items.map { ActionSelectionMetadata(isDirectory: $0.isDirectory, isPackage: $0.isPackage) }
+            let metadata = items.map { item -> ActionSelectionMetadata in
+                let isPackage = item.isPackage || (item.isDirectory && Self.isPackageAtExecutionTime(item))
+                return ActionSelectionMetadata(isDirectory: item.isDirectory, isPackage: isPackage)
+            }
+            if pending.isSidebarTarget,
+               let first = items.first,
+               metadata.first?.isPackage == true,
+               container == first.url,
+               let parent = parentURL(first.url) {
+                container = parent
+            }
             if let template = invocation.fileTemplate {
                 dispatch(.init(action: invocation.definition, containerURL: container, selectedURLs: urls,
                                selectedItemMetadata: metadata, template: template))
@@ -55,9 +77,29 @@ final class FinderMenu {
         }
     }
 
+    private static func isPackageAtExecutionTime(_ item: SelectionContext.SelectedItem) -> Bool {
+        if FinderMenuSnapshot.isDeclaredPackageExtension(item.fileExtension) { return true }
+        return (try? item.url.resourceValues(forKeys: [.isPackageKey]).isPackage) == true
+    }
+
     private func selectionContext(
         _ kind: FIMenuKind, targetedURL: URL?, selectedURLs: [URL], snapshot: FinderMenuSnapshot
     ) -> SelectionContext? {
+        if kind == .contextualMenuForSidebar {
+            guard let target = targetedURL, target.isFileURL else { return nil }
+            let fileExtension = target.pathExtension
+            let isDirectory = target.hasDirectoryPath
+            let isPackage = isDirectory && snapshot.isPackage(fileExtension: fileExtension)
+            let item = SelectionContext.SelectedItem(
+                url: target, isDirectory: isDirectory, isPackage: isPackage, fileExtension: fileExtension
+            )
+            if isDirectory && !isPackage {
+                return .init(containerURL: target, selectedItems: [item])
+            }
+            guard let container = parentURL(target) else { return nil }
+            return .init(containerURL: container, selectedItems: [item])
+        }
+
         let selected = selectedURLs.filter(\.isFileURL)
         let target = targetedURL.flatMap { $0.isFileURL ? $0 : nil }
         if kind == .contextualMenuForContainer {

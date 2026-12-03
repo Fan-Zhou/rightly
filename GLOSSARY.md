@@ -36,12 +36,16 @@ _Avoid_: Entry, button, option
 A named submenu container in the **Menu Layout** that groups related **Menu Items**.
 _Avoid_: Folder, category, section
 
+**Menu Surface**:
+The Finder location where a context menu is invoked: either the **Finder Window** (folder background or selected items) or the **Sidebar** (left navigation pane items such as Favorites and Locations).
+_Avoid_: Tab, pane, area, target zone
+
 **Menu Layout**:
-The ordered tree of **Menu Items** and **Menu Groups** that defines what appears in Finder's context menu.
+The ordered tree of **Menu Items** and **Menu Groups** that defines what appears in a **Menu Surface**'s context menu. Rightly maintains separate **Menu Layouts** for the Finder Window and the Sidebar.
 _Avoid_: Menu config, menu tree, menu bar
 
 **Selection Context**:
-The Finder state at the moment of right-click (empty directory background, single file, multiple files, folder, or file extension match) used to decide which **Menu Items** are visible.
+The Finder state at the moment of right-click (empty directory background, single file, multiple files, folder, or file extension match) used to decide which **Menu Items** are visible in the Finder Window **Menu Layout**.
 _Avoid_: Trigger condition, filter, target state
 
 **File Template**:

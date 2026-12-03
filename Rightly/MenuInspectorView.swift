@@ -4,11 +4,12 @@ import SwiftUI
 
 struct MenuInspectorView: View {
     @ObservedObject var model: HostWorkbenchModel
+    let surface: MenuSurface
     let selection: String?
     let openTemplates: () -> Void
     @State private var saveError: String?
 
-    private var layout: MenuLayoutEditor { MenuLayoutEditor(model.config?.menuLayout ?? []) }
+    private var layout: MenuLayoutEditor { MenuLayoutEditor(model.config?[layout: surface] ?? []) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -28,15 +29,17 @@ struct MenuInspectorView: View {
                             }
                         } else {
                             appearance(node)
-                            Divider()
                         }
-                        SelectionContextEditor(rule: properties(node, \.selectionContext))
+                        if surface == .finderWindow {
+                            Divider()
+                            SelectionContextEditor(rule: properties(node, \.selectionContext))
+                        }
                         if let action = node.definition {
                             Divider()
                             actionEditor(node, action: action)
                         }
                     }
-                    .id(selection)
+                    .id("\(surface.rawValue):\(selection)")
                     .disabled(!model.canEditConfig)
                 }
             } else {
@@ -159,7 +162,7 @@ struct MenuInspectorView: View {
     }
 
     private func edit(_ id: String, _ change: (inout MenuNode) -> Void) {
-        do { try model.editMenuLayout { $0.update(id, change) } } catch {
+        do { try model.editMenuLayout(for: surface) { $0.update(id, change) } } catch {
             saveError = error.localizedDescription
         }
     }

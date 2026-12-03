@@ -48,12 +48,22 @@ final class FinderSync: FIFinderSync {
 
     override func menu(for menuKind: FIMenuKind) -> NSMenu? {
         guard FinderMenu.supports(menuKind), let snapshot else { return nil }
+        let targetedURL = controller.targetedURL()
+        if menuKind == .contextualMenuForSidebar {
+            guard snapshot.config.settings.enableSidebarMenu else { return nil }
+            if let targetedURL, !isLearningPackageExtensions {
+                let candidates = snapshot.unclassifiedPackageExtensions(in: [targetedURL])
+                if !candidates.isEmpty { learnPackageExtensions(candidates) }
+            }
+            return menuRenderer.build(menuKind, targetedURL: targetedURL, selectedURLs: [],
+                                      snapshot: snapshot, action: #selector(performMenuAction(_:)))
+        }
         let selectedURLs = controller.selectedItemURLs() ?? []
         if menuKind == .contextualMenuForItems, !isLearningPackageExtensions {
             let candidates = snapshot.unclassifiedPackageExtensions(in: selectedURLs)
             if !candidates.isEmpty { learnPackageExtensions(candidates) }
         }
-        return menuRenderer.build(menuKind, targetedURL: controller.targetedURL(),
+        return menuRenderer.build(menuKind, targetedURL: targetedURL,
                                   selectedURLs: selectedURLs, snapshot: snapshot,
                                   action: #selector(performMenuAction(_:)))
     }

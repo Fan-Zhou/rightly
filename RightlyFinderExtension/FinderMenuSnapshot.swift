@@ -11,6 +11,7 @@ struct FinderMenuSnapshot {
     private let titles: [String: String]
     private let images: [IconKey: NSImage]
     private static let maximumCachedExtensions = 128
+    private static let maximumPreparedIconsPerLayout = 128
 
     private enum IconKey: Hashable {
         case symbol(String)
@@ -33,12 +34,15 @@ struct FinderMenuSnapshot {
         var titles: [String: String] = [:]
         var images: [IconKey: NSImage] = [:]
 
-        func prepare(_ nodes: [MenuNode], depth: Int) {
+        func prepare(_ nodes: [MenuNode], depth: Int, preparedIconsForLayout: inout Int) {
             for node in nodes where node.isEnabled {
                 if case let .localizationKey(key) = node.resolvedTitle, titles[key] == nil {
                     titles[key] = bundle.localizedString(forKey: key, value: nil, table: "FinderMenu")
                 }
-                if let key = IconKey(node.icon), attemptedIcons.count < 128, attemptedIcons.insert(key).inserted {
+                if let key = IconKey(node.icon),
+                   preparedIconsForLayout < Self.maximumPreparedIconsPerLayout,
+                   attemptedIcons.insert(key).inserted {
+                    preparedIconsForLayout += 1
                     images[key] = Self.prepareImage(key)
                 }
                 for fileExtension in node.selectionContext.fileExtensions
@@ -47,12 +51,15 @@ struct FinderMenuSnapshot {
                     if !name.isEmpty, !extensions.contains(name) { ruleExtensions.insert(name) }
                 }
                 if case let .group(_, children) = node, depth < MenuLayoutEditor.maximumSubmenuDepth {
-                    prepare(children, depth: depth + 1)
+                    prepare(children, depth: depth + 1, preparedIconsForLayout: &preparedIconsForLayout)
                 }
             }
         }
 
-        prepare(config.menuLayout, depth: 0)
+        var windowPreparedIcons = 0
+        prepare(config.menuLayout, depth: 0, preparedIconsForLayout: &windowPreparedIcons)
+        var sidebarPreparedIcons = 0
+        prepare(config.sidebarMenuLayout, depth: 0, preparedIconsForLayout: &sidebarPreparedIcons)
         let classified = Self.classifyPackageExtensions(ruleExtensions)
         extensions.formUnion(classified.keys.filter { classified[$0] == true })
         packageExtensions = extensions
@@ -79,10 +86,18 @@ struct FinderMenuSnapshot {
     }
 
     /// The type database may require IPC. Call off the Finder menu callback.
+    static func isDeclaredPackageExtension(_ fileExtension: String) -> Bool {
+        let name = SelectionContextRule.normalizeFileExtension(fileExtension)
+        guard !name.isEmpty else { return false }
+        if systemPackageExtensions.contains(name) { return true }
+        return UTType.types(tag: name, tagClass: .filenameExtension, conformingTo: .package)
+            .contains(where: \.isDeclared)
+    }
+
+    /// The type database may require IPC. Call off the Finder menu callback.
     static func classifyPackageExtensions(_ names: Set<String>) -> [String: Bool] {
         Dictionary(uniqueKeysWithValues: names.map { name in
-            (name, UTType.types(tag: name, tagClass: .filenameExtension, conformingTo: .package)
-                .contains(where: \.isDeclared))
+            (name, isDeclaredPackageExtension(name))
         })
     }
 

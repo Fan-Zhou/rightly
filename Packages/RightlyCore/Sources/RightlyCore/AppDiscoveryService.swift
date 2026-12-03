@@ -50,14 +50,26 @@ public struct AppDiscoveryService {
 
     public func makeDefaultConfig() -> RightlyConfig {
         let terminal = firstInstalledApp(in: Self.terminalIdentifiers) ?? .terminal
-        let editors = Self.editorCandidates.lazy.compactMap { candidate -> MenuNode? in
-            guard let app = firstInstalledApp(in: candidate.bundleIdentifiers) else { return nil }
-            return Self.action(candidate.key, .openWithApp(app: app), icon: .appIcon(app))
+        let editors = discoveredEditorEntries()
+        let windowEditors = editors.map { Self.action($0.key, .openWithApp(app: $0.app), icon: .appIcon($0.app)) }
+        let sidebarEditors = editors.map {
+            Self.action($0.key, id: "sidebar.\($0.key)", .openWithApp(app: $0.app), icon: .appIcon($0.app))
         }
-        return Self.defaultConfig(terminal: terminal, editors: Array(editors.prefix(3)))
+        return Self.defaultConfig(terminal: terminal, editors: windowEditors, sidebarEditors: sidebarEditors)
     }
 
-    static func defaultConfig(terminal: AppReference = .terminal, editors: [MenuNode] = []) -> RightlyConfig {
+    func makeDefaultSidebarMenuLayout(terminal: AppReference) -> [MenuNode] {
+        let sidebarEditors = discoveredEditorEntries().map {
+            Self.action($0.key, id: "sidebar.\($0.key)", .openWithApp(app: $0.app), icon: .appIcon($0.app))
+        }
+        return Self.defaultSidebarMenuLayout(terminal: terminal, editors: sidebarEditors)
+    }
+
+    static func defaultConfig(
+        terminal: AppReference = .terminal,
+        editors: [MenuNode] = [],
+        sidebarEditors: [MenuNode]? = nil
+    ) -> RightlyConfig {
         var layout = [
             action("newFile", .newFile, icon: .sfSymbol("doc.badge.plus"),
                    context: .init(targetKinds: [.background, .file], selectionCount: .single)),
@@ -72,7 +84,55 @@ public struct AppDiscoveryService {
         layout.append(action("copyPath", .copyPath(), icon: .sfSymbol("link")))
         layout.append(action("copyFilename", .copyFilename, icon: .sfSymbol("textformat"),
                              context: .init(targetKinds: [.file, .folder])))
-        return RightlyConfig(settings: .init(defaultTerminal: terminal), menuLayout: layout)
+        let resolvedSidebarEditors = sidebarEditors ?? editors.map(Self.withSidebarPrefix)
+        let sidebarLayout = defaultSidebarMenuLayout(terminal: terminal, editors: resolvedSidebarEditors)
+        return RightlyConfig(
+            settings: .init(defaultTerminal: terminal),
+            menuLayout: layout,
+            sidebarMenuLayout: sidebarLayout
+        )
+    }
+
+    static func defaultSidebarMenuLayout(terminal: AppReference = .terminal, editors: [MenuNode] = []) -> [MenuNode] {
+        var layout = [
+            action("openInTerminal", id: "sidebar.openInTerminal", .openInTerminal(app: terminal), icon: .appIcon(terminal)),
+        ]
+        if editors.count == 1 {
+            layout.append(contentsOf: editors)
+        } else if !editors.isEmpty {
+            layout.append(.group(.init(id: "sidebar.openInEditor", localizationKey: "menu.openInEditor"), children: editors))
+        }
+        layout.append(action("copyPath", id: "sidebar.copyPath", .copyPath(), icon: .sfSymbol("link")))
+        return layout
+    }
+
+    private func discoveredEditorEntries() -> [(key: String, app: AppReference)] {
+        Array(Self.editorCandidates.lazy.compactMap { candidate -> (key: String, app: AppReference)? in
+            guard let app = firstInstalledApp(in: candidate.bundleIdentifiers) else { return nil }
+            return (candidate.key, app)
+        }.prefix(3))
+    }
+
+    private static func withSidebarPrefix(_ node: MenuNode) -> MenuNode {
+        func prefixed(_ properties: MenuItemProperties) -> MenuItemProperties {
+            let id = properties.id.hasPrefix("sidebar.") ? properties.id : "sidebar.\(properties.id)"
+            return .init(
+                id: id,
+                localizationKey: properties.localizationKey,
+                customTitle: properties.customTitle,
+                icon: properties.icon,
+                isEnabled: properties.isEnabled,
+                selectionContext: properties.selectionContext
+            )
+        }
+        switch node {
+        case let .action(properties, definition):
+            return .action(prefixed(properties), definition: definition)
+        case let .group(properties, children):
+            return .group(prefixed(properties), children: children.map(withSidebarPrefix))
+        case let .separator(properties):
+            return .separator(prefixed(properties))
+        }
     }
 
     private func firstInstalledApp(in identifiers: [String]) -> AppReference? {
@@ -85,9 +145,9 @@ public struct AppDiscoveryService {
     }
 
     private static func action(
-        _ key: String, _ definition: ActionDefinition, icon: IconSpec, context: SelectionContextRule = .init()
+        _ key: String, id: String? = nil, _ definition: ActionDefinition, icon: IconSpec, context: SelectionContextRule = .init()
     ) -> MenuNode {
-        .action(.init(id: key, localizationKey: "menu.\(key)", icon: icon, selectionContext: context),
+        .action(.init(id: id ?? key, localizationKey: "menu.\(key)", icon: icon, selectionContext: context),
                 definition: definition)
     }
 }

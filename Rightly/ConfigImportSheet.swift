@@ -31,12 +31,15 @@ struct ConfigImportSheet: View {
                 }
                 .font(.headline)
                 Text(.init("config.review.risk", defaultValue: "Custom Actions can run scripts with your user permissions. Only enable scripts from sources you trust and whose code you have reviewed."))
-                let layout = MenuLayoutEditor(request.review.config.menuLayout)
+                let windowLayout = MenuLayoutEditor(request.review.config.menuLayout)
+                let sidebarLayout = MenuLayoutEditor(request.review.config.sidebarMenuLayout)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(request.review.customActions.indices, id: \.self) { index in
                             let action = request.review.customActions[index]
-                            Text(verbatim: layout.item(action.id)?.displayTitle ?? action.name)
+                            let layout = action.surface == .sidebar ? sidebarLayout : windowLayout
+                            let title = layout.item(action.id)?.displayTitle ?? action.name
+                            Text(verbatim: title)
                                 .textSelection(.enabled)
                         }
                     }

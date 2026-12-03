@@ -250,6 +250,57 @@ final class MenuResolutionEngineTests: XCTestCase {
         XCTAssertLessThan(p95Millis, 5)
     }
 
+    func testSidebarSurfaceRespectsMasterToggleIgnoresSelectionContextAndAppliesStructuralRules() {
+        let txt = FileTemplate(id: "txt", name: "Note", extension: "txt", relativePath: "Note.txt")
+        let md = FileTemplate(id: "md", name: "Doc", extension: "md", relativePath: "Doc.md")
+        var config = RightlyConfig(
+            settings: .init(enableSidebarMenu: true),
+            menuLayout: [
+                .action(.init(id: "window-only", customTitle: "Window Only"), definition: .copyFilename),
+            ],
+            sidebarMenuLayout: [
+                .separator(.init(id: "leading-sep")),
+                .action(.init(
+                    id: "sidebar-restricted",
+                    customTitle: "Always Visible In Sidebar",
+                    selectionContext: .init(targetKinds: [.file], selectionCount: .multiple, fileExtensions: ["swift"])
+                ), definition: .copyPath()),
+                .action(.init(id: "sidebar-disabled", customTitle: "Hidden", isEnabled: false), definition: .copyFilename),
+                .separator(.init(id: "mid-sep-1")),
+                .separator(.init(id: "mid-sep-2")),
+                .group(.init(id: "empty-group", customTitle: "Empty"), children: [
+                    .action(.init(id: "empty-child", isEnabled: false), definition: .copyFilename),
+                ]),
+                .action(.init(id: "sidebar-new-file", customTitle: "New File"), definition: .newFile),
+                .separator(.init(id: "trailing-sep")),
+            ],
+            fileTemplates: [txt, md]
+        )
+        let folder = item("Projects", isDirectory: true)
+        let context = SelectionContext(containerURL: folder.url, selectedItems: [folder])
+
+        let enabled = MenuResolutionEngine.resolve(config: config, context: context, surface: .sidebar)
+        XCTAssertEqual(enabled.nodes, [
+            .action(title: .literal("Always Visible In Sidebar"), icon: .none, tag: 1),
+            .separator,
+            .group(title: .literal("New File"), icon: .none, children: [
+                .action(title: .literal("Note"), icon: .none, tag: 2),
+                .action(title: .literal("Doc"), icon: .none, tag: 3),
+            ]),
+        ])
+        XCTAssertEqual(enabled.invocationsByTag[1]?.menuItemID, "sidebar-restricted")
+        XCTAssertEqual(enabled.invocationsByTag[2]?.fileTemplate, txt)
+        XCTAssertEqual(enabled.invocationsByTag[3]?.fileTemplate, md)
+
+        config.settings.enableSidebarMenu = false
+        let disabled = MenuResolutionEngine.resolve(config: config, context: context, surface: .sidebar)
+        XCTAssertTrue(disabled.nodes.isEmpty)
+        XCTAssertTrue(disabled.invocationsByTag.isEmpty)
+
+        let window = MenuResolutionEngine.resolve(config: config, context: context, surface: .finderWindow)
+        XCTAssertEqual(window.invocationsByTag.mapValues(\.menuItemID), [1: "window-only"])
+    }
+
     private func item(
         _ name: String, isDirectory: Bool = false, isPackage: Bool = false
     ) -> SelectionContext.SelectedItem {

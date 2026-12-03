@@ -11,9 +11,11 @@ final class ConfigStoreTests: XCTestCase {
         let loaded = try store.load()
 
         XCTAssertEqual(loaded.state, .ready)
-        XCTAssertEqual(loaded.config.schemaVersion, 1)
+        XCTAssertEqual(loaded.config.schemaVersion, 2)
         XCTAssertFalse(loaded.config.settings.monitorNetworkVolumes)
+        XCTAssertTrue(loaded.config.settings.enableSidebarMenu)
         XCTAssertEqual(loaded.config.menuLayout.map(\.id), ["newFile", "openInTerminal", "vscode", "copyPath", "copyFilename"])
+        XCTAssertEqual(loaded.config.sidebarMenuLayout.map(\.id), ["sidebar.openInTerminal", "sidebar.vscode", "sidebar.copyPath"])
         XCTAssertEqual(loaded.config.fileTemplates.map(\.extension), ["txt", "md"])
         for template in loaded.config.fileTemplates {
             let file = try XCTUnwrap(try store.templateFileURL(for: template.relativePath))
@@ -23,6 +25,28 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(try ConfigSnapshotReader(directoryURL: directory).load(), loaded)
         XCTAssertEqual(try store.load(), loaded)
         XCTAssertEqual(system.darwinNotifications, [RightlyConstants.configDidChangeNotificationName])
+    }
+
+    func testSchemaV2RoundTripAndSurfaceSubscript() throws {
+        var config = RightlyConfig(
+            settings: .init(monitorNetworkVolumes: true, defaultTerminal: .init(bundleIdentifier: "com.cmuxterm.app"), enableSidebarMenu: false),
+            menuLayout: [.action(.init(id: "window-item", customTitle: "Window"), definition: .copyPath())],
+            sidebarMenuLayout: [.action(.init(id: "sidebar-item", customTitle: "Sidebar"), definition: .copyFilename)]
+        )
+        XCTAssertEqual(config[layout: .finderWindow], config.menuLayout)
+        XCTAssertEqual(config[layout: .sidebar], config.sidebarMenuLayout)
+
+        let replacementWindow: [MenuNode] = [.separator(.init(id: "sep-w"))]
+        let replacementSidebar: [MenuNode] = [.separator(.init(id: "sep-s"))]
+        config[layout: .finderWindow] = replacementWindow
+        config[layout: .sidebar] = replacementSidebar
+        XCTAssertEqual(config.menuLayout, replacementWindow)
+        XCTAssertEqual(config.sidebarMenuLayout, replacementSidebar)
+
+        let data = try JSONEncoder().encode(config)
+        let decoded = try JSONDecoder().decode(RightlyConfig.self, from: data)
+        XCTAssertEqual(decoded, config)
+        XCTAssertEqual(decoded.schemaVersion, 2)
     }
 
     func testStaleHostEditsPreserveOtherFieldsAndRejectConflictingLayouts() throws {
@@ -35,15 +59,30 @@ final class ConfigStoreTests: XCTestCase {
         layoutEdit.menuLayout.removeLast()
         try firstHost.save(layoutEdit, replacing: original)
 
+        var sidebarEdit = original
+        sidebarEdit.sidebarMenuLayout.removeLast()
+        sidebarEdit.settings.enableSidebarMenu = false
+        let sidebarMerged = try secondHost.save(sidebarEdit, replacing: original)
+        XCTAssertEqual(sidebarMerged.menuLayout, layoutEdit.menuLayout)
+        XCTAssertEqual(sidebarMerged.sidebarMenuLayout, sidebarEdit.sidebarMenuLayout)
+        XCTAssertFalse(sidebarMerged.settings.enableSidebarMenu)
+
         var settingsEdit = original
         settingsEdit.settings.monitorNetworkVolumes = true
         let merged = try secondHost.save(settingsEdit, replacing: original)
         XCTAssertEqual(merged.menuLayout, layoutEdit.menuLayout)
+        XCTAssertEqual(merged.sidebarMenuLayout, sidebarEdit.sidebarMenuLayout)
+        XCTAssertFalse(merged.settings.enableSidebarMenu)
         XCTAssertTrue(merged.settings.monitorNetworkVolumes)
 
         var conflictingEdit = original
         conflictingEdit.menuLayout.removeFirst()
         XCTAssertThrowsError(try secondHost.save(conflictingEdit, replacing: original)) { error in
+            XCTAssertEqual(error as? ConfigStoreError, .configurationChanged)
+        }
+        var conflictingSidebarEdit = original
+        conflictingSidebarEdit.sidebarMenuLayout.removeFirst()
+        XCTAssertThrowsError(try secondHost.save(conflictingSidebarEdit, replacing: original)) { error in
             XCTAssertEqual(error as? ConfigStoreError, .configurationChanged)
         }
         XCTAssertEqual(try firstHost.load().config, merged)
@@ -197,28 +236,28 @@ final class ConfigStoreTests: XCTestCase {
     func testNewerVersionRemainsReadOnlyEvenWithAnUnknownSchema() throws {
         let directory = try makeDirectory()
         let file = directory.appendingPathComponent("config.json")
-        let newer = Data(#"{"schemaVersion": 2, "newLayout": []}"#.utf8)
+        let newer = Data(#"{"schemaVersion": 3, "newLayout": []}"#.utf8)
         try newer.write(to: file)
         let system = TestSystemEnvironment()
         let store = ConfigStore(directoryURL: directory, environment: system)
 
         let loaded = try store.load()
 
-        XCTAssertEqual(loaded.state, .newerVersion(version: 2))
+        XCTAssertEqual(loaded.state, .newerVersion(version: 3))
         XCTAssertEqual(try ConfigSnapshotReader(directoryURL: directory).load(), loaded)
         XCTAssertEqual(try store.exportJSON(), newer)
         XCTAssertThrowsError(try store.save(loaded.config)) { error in
-            XCTAssertEqual(error as? ConfigStoreError, .newerSchemaVersion(2))
+            XCTAssertEqual(error as? ConfigStoreError, .newerSchemaVersion(3))
         }
         let source = directory.appendingPathComponent("import.json")
         try newer.write(to: source)
         XCTAssertThrowsError(try store.prepareImport(from: source)) { error in
-            XCTAssertEqual(error as? ConfigStoreError, .newerSchemaVersion(2))
+            XCTAssertEqual(error as? ConfigStoreError, .newerSchemaVersion(3))
         }
         try JSONEncoder().encode(loaded.config).write(to: source)
         let review = try store.prepareImport(from: source)
         XCTAssertThrowsError(try store.commitImport(review)) { error in
-            XCTAssertEqual(error as? ConfigStoreError, .newerSchemaVersion(2))
+            XCTAssertEqual(error as? ConfigStoreError, .newerSchemaVersion(3))
         }
         XCTAssertEqual(try Data(contentsOf: file), newer)
         XCTAssertTrue(system.darwinNotifications.isEmpty)
@@ -229,7 +268,7 @@ final class ConfigStoreTests: XCTestCase {
         let file = directory.appendingPathComponent("config.json")
         let original = Data(#"{"schemaVersion":0,"settings":{"defaultTerminal":{"bundleIdentifier":"com.cmuxterm.app"}},"menuLayout":[],"fileTemplates":[]}"#.utf8)
         try original.write(to: file)
-        let system = TestSystemEnvironment()
+        let system = TestSystemEnvironment(installed: ["com.microsoft.VSCode"])
         let store = ConfigStore(directoryURL: directory, environment: system)
         let reader = ConfigSnapshotReader(directoryURL: directory)
 
@@ -239,13 +278,57 @@ final class ConfigStoreTests: XCTestCase {
         let loaded = try store.load()
 
         XCTAssertEqual(loaded.state, .ready)
-        XCTAssertEqual(loaded.config.schemaVersion, 1)
+        XCTAssertEqual(loaded.config.schemaVersion, 2)
         XCTAssertEqual(loaded.config.settings.defaultTerminal.bundleIdentifier, "com.cmuxterm.app")
         XCTAssertFalse(loaded.config.settings.monitorNetworkVolumes)
+        XCTAssertTrue(loaded.config.settings.enableSidebarMenu)
         XCTAssertTrue(loaded.config.menuLayout.isEmpty)
+        XCTAssertEqual(loaded.config.sidebarMenuLayout.map(\.id), ["sidebar.openInTerminal", "sidebar.vscode", "sidebar.copyPath"])
+        if case let .action(_, .openInTerminal(app)) = loaded.config.sidebarMenuLayout.first {
+            XCTAssertEqual(app.bundleIdentifier, "com.cmuxterm.app")
+        } else {
+            XCTFail("Expected migrated sidebar Open in Terminal action to use the configured defaultTerminal")
+        }
         XCTAssertEqual(try Data(contentsOf: directory.appendingPathComponent("config.v0.backup.json")), original)
         XCTAssertEqual(try reader.load(), loaded)
         XCTAssertEqual(system.darwinNotifications, [RightlyConstants.configDidChangeNotificationName])
+    }
+
+    func testSchemaV1MigratesToV2PreservingWindowLayoutAndSeedingSidebar() throws {
+        let directory = try makeDirectory()
+        let file = directory.appendingPathComponent("config.json")
+        let windowNodes: [MenuNode] = [
+            .action(.init(id: "custom-copy", customTitle: "Copy"), definition: .copyPath()),
+        ]
+        let windowNodesJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(windowNodes))
+        let v1Document: [String: Any] = [
+            "schemaVersion": 1,
+            "settings": [
+                "monitorNetworkVolumes": true,
+                "defaultTerminal": ["bundleIdentifier": "com.mitchellh.ghostty"],
+            ],
+            "menuLayout": windowNodesJSON,
+            "fileTemplates": [],
+        ]
+        let original = try JSONSerialization.data(withJSONObject: v1Document, options: [.sortedKeys])
+        try original.write(to: file)
+        let system = TestSystemEnvironment(installed: ["com.microsoft.VSCode", "com.apple.dt.Xcode"])
+        let store = ConfigStore(directoryURL: directory, environment: system)
+        let reader = ConfigSnapshotReader(directoryURL: directory)
+
+        XCTAssertEqual(try reader.load().state, .requiresMigration(version: 1))
+
+        let loaded = try store.load()
+
+        XCTAssertEqual(loaded.state, .ready)
+        XCTAssertEqual(loaded.config.schemaVersion, 2)
+        XCTAssertTrue(loaded.config.settings.monitorNetworkVolumes)
+        XCTAssertTrue(loaded.config.settings.enableSidebarMenu)
+        XCTAssertEqual(loaded.config.settings.defaultTerminal.bundleIdentifier, "com.mitchellh.ghostty")
+        XCTAssertEqual(loaded.config.menuLayout, windowNodes)
+        XCTAssertEqual(loaded.config.sidebarMenuLayout.map(\.id), ["sidebar.openInTerminal", "sidebar.openInEditor", "sidebar.copyPath"])
+        XCTAssertEqual(try Data(contentsOf: directory.appendingPathComponent("config.v1.backup.json")), original)
+        XCTAssertEqual(try reader.load(), loaded)
     }
 
     func testOnlyHostRecoversAndPreservesCorruptedJSON() throws {
@@ -285,10 +368,15 @@ final class ConfigStoreTests: XCTestCase {
         let source = directory.appendingPathComponent("import.json")
         let shell = ActionDefinition.shellScript(script: "printf reviewed")
         let appleScript = ActionDefinition.appleScript(script: "return 1")
+        let sidebarShell = ActionDefinition.shellScript(script: "printf sidebar")
         let imported = RightlyConfig(menuLayout: [
             .group(.init(customTitle: "Scripts"), children: [
                 .action(.init(id: "shell", customTitle: "Shell title"), definition: shell),
                 .action(.init(id: "apple", customTitle: "Apple title"), definition: appleScript),
+            ]),
+        ], sidebarMenuLayout: [
+            .group(.init(customTitle: "Sidebar Scripts"), children: [
+                .action(.init(id: "sidebar-shell", customTitle: "Sidebar shell"), definition: sidebarShell),
             ]),
         ], fileTemplates: [
             .init(id: "present", name: "Text", extension: "txt", relativePath: "Untitled.txt"),
@@ -299,8 +387,8 @@ final class ConfigStoreTests: XCTestCase {
 
         let review = try store.prepareImport(from: source)
 
-        XCTAssertEqual(review.customActions.map(\.name), ["Shell title", "Apple title"])
-        XCTAssertEqual(review.customActions.map(\.definition), [shell, appleScript])
+        XCTAssertEqual(review.customActions.map(\.name), ["Shell title", "Apple title", "Sidebar shell"])
+        XCTAssertEqual(review.customActions.map(\.definition), [shell, appleScript, sidebarShell])
         XCTAssertEqual(review.missingFileTemplates.map(\.id), ["missing"])
         XCTAssertEqual(try review.withCustomActionsDisabled(false).json, importedJSON)
         XCTAssertEqual(try store.exportJSON(), original)
@@ -316,6 +404,8 @@ final class ConfigStoreTests: XCTestCase {
         XCTAssertEqual(saved.fileTemplates, imported.fileTemplates)
         guard case let .group(_, children) = saved.menuLayout.first else { return XCTFail("Expected imported group") }
         XCTAssertEqual(children.map(\.isEnabled), [false, false])
+        guard case let .group(_, sidebarChildren) = saved.sidebarMenuLayout.first else { return XCTFail("Expected imported sidebar group") }
+        XCTAssertEqual(sidebarChildren.map(\.isEnabled), [false])
         XCTAssertEqual(system.darwinNotifications, Array(repeating: RightlyConstants.configDidChangeNotificationName, count: 2))
     }
 
@@ -363,6 +453,56 @@ final class ConfigStoreTests: XCTestCase {
         try utf16.write(to: source)
 
         XCTAssertThrowsError(try store.prepareImport(from: source))
+    }
+
+    func testCorruptedLegacyDefaultTerminalRecoversOnLoadAndThrowsOnImport() throws {
+        for invalidTerminal in ["null", "\"com.apple.Terminal\"", "42"] {
+            let directory = try makeDirectory()
+            let store = ConfigStore(directoryURL: directory, environment: TestSystemEnvironment())
+            let json = """
+            {
+              "schemaVersion": 1,
+              "settings": { "monitorNetworkVolumes": false, "defaultTerminal": \(invalidTerminal) },
+              "menuLayout": [],
+              "fileTemplates": []
+            }
+            """
+            let source = directory.appendingPathComponent("corrupt-v1.json")
+            try Data(json.utf8).write(to: source)
+            XCTAssertThrowsError(try store.prepareImport(from: source))
+
+            try Data(json.utf8).write(to: directory.appendingPathComponent("config.json"))
+            let loaded = try store.load()
+            guard case .recovered = loaded.state else {
+                return XCTFail("Expected corrupted v1 config with defaultTerminal=\(invalidTerminal) to recover")
+            }
+            XCTAssertEqual(loaded.config.schemaVersion, RightlyConfig.currentSchemaVersion)
+        }
+    }
+
+    func testImportReviewPreservesSurfaceForCustomActionsSharingIDAcrossLayouts() throws {
+        let directory = try makeDirectory()
+        let store = ConfigStore(directoryURL: directory, environment: TestSystemEnvironment())
+        let imported = RightlyConfig(
+            menuLayout: [
+                .action(.init(id: "shared-id", customTitle: "Copy Path"), definition: .copyPath()),
+                .action(.init(id: "both-scripts", customTitle: "Window Script"),
+                        definition: .shellScript(script: "echo window")),
+            ],
+            sidebarMenuLayout: [
+                .action(.init(id: "shared-id", customTitle: "Sidebar Script"),
+                        definition: .shellScript(script: "echo sidebar")),
+                .action(.init(id: "both-scripts", customTitle: "Sidebar Script 2"),
+                        definition: .appleScript(script: "return 1")),
+            ]
+        )
+        let source = directory.appendingPathComponent("import-shared-ids.json")
+        try JSONEncoder().encode(imported).write(to: source)
+
+        let review = try store.prepareImport(from: source)
+        XCTAssertEqual(review.customActions.map(\.id), ["both-scripts", "shared-id", "both-scripts"])
+        XCTAssertEqual(review.customActions.map(\.surface), [.finderWindow, .sidebar, .sidebar])
+        XCTAssertEqual(review.customActions.map(\.name), ["Window Script", "Sidebar Script", "Sidebar Script 2"])
     }
 
     private func makeDirectory() throws -> URL {

@@ -161,6 +161,22 @@
         }
       }
     },
+    "Add a menu item to start building your Sidebar menu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a menu item to start building your Sidebar menu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加菜单项以开始构建边栏右键菜单。"
+          }
+        }
+      }
+    },
     "Add a top-level menu item": {
       "localizations": {
         "en": {
@@ -529,6 +545,22 @@
         }
       }
     },
+    "Choose which Finder menu layout to edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose which Finder menu layout to edit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择要编辑的访达右键菜单位置"
+          }
+        }
+      }
+    },
     "Collapse %@": {
       "localizations": {
         "en": {
@@ -557,6 +589,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已折叠的菜单分组"
+          }
+        }
+      }
+    },
+    "Controls whether Rightly appears when right-clicking items in Finder’s sidebar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controls whether Rightly appears when right-clicking items in Finder’s sidebar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制右键点击访达边栏项目时是否显示 Rightly 菜单"
           }
         }
       }
@@ -945,6 +993,22 @@
         }
       }
     },
+    "Enable Sidebar Menu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Sidebar Menu"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用边栏右键菜单"
+          }
+        }
+      }
+    },
     "Enabled": {
       "localizations": {
         "en": {
@@ -1101,6 +1165,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "适用的 Finder 项目"
+          }
+        }
+      }
+    },
+    "Finder Window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder Window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹内"
           }
         }
       }
@@ -1309,6 +1389,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "菜单布局"
+          }
+        }
+      }
+    },
+    "Menu Surface": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu Surface"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "菜单位置"
           }
         }
       }
@@ -2125,6 +2221,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shell 转义"
+          }
+        }
+      }
+    },
+    "Sidebar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidebar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "边栏"
+          }
+        }
+      }
+    },
+    "Sidebar context menu is currently off. Your layout is preserved and can still be edited.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidebar context menu is currently off. Your layout is preserved and can still be edited."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "边栏右键菜单当前已关闭，你的布局配置已保留，仍可继续编辑。"
           }
         }
       }

@@ -59,13 +59,23 @@ final class HostWorkbenchModel: ObservableObject {
     }
 
     @discardableResult
-    func editMenuLayout(_ edit: (inout MenuLayoutEditor) -> Bool) throws -> Bool {
+    func editMenuLayout(
+        for surface: MenuSurface = .finderWindow,
+        _ edit: (inout MenuLayoutEditor) -> Bool
+    ) throws -> Bool {
         guard canEditConfig, var candidate = config else { return false }
-        var layout = MenuLayoutEditor(candidate.menuLayout)
-        guard edit(&layout), layout.nodes != candidate.menuLayout else { return false }
-        candidate.menuLayout = layout.nodes
+        var layout = MenuLayoutEditor(candidate[layout: surface])
+        guard edit(&layout), layout.nodes != candidate[layout: surface] else { return false }
+        candidate[layout: surface] = layout.nodes
         try saveConfiguration(candidate)
         return true
+    }
+
+    func setSidebarMenuEnabled(_ enabled: Bool) throws {
+        guard canEditConfig, var candidate = config,
+              candidate.settings.enableSidebarMenu != enabled else { return }
+        candidate.settings.enableSidebarMenu = enabled
+        try saveConfiguration(candidate)
     }
 
     func commitImport(_ review: ConfigImportReview) throws {

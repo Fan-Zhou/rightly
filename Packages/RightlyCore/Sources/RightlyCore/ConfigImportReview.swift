@@ -6,6 +6,14 @@ public struct ConfigImportReview: Sendable {
         public let id: String
         public let name: String
         public let definition: ActionDefinition
+        public let surface: MenuSurface
+
+        public init(id: String, name: String, definition: ActionDefinition, surface: MenuSurface = .finderWindow) {
+            self.id = id
+            self.name = name
+            self.definition = definition
+            self.surface = surface
+        }
     }
 
     public let config: RightlyConfig
@@ -24,11 +32,13 @@ public struct ConfigImportReview: Sendable {
         sourceJSON = json
         self.missingFileTemplates = missingFileTemplates
         self.disableCustomActions = disableCustomActions
-        customActions = config.menuLayout.flatMap(Self.actions(in:))
+        customActions = config.menuLayout.flatMap { Self.actions(in: $0, surface: .finderWindow) }
+            + config.sidebarMenuLayout.flatMap { Self.actions(in: $0, surface: .sidebar) }
 
         var candidate = config
         if disableCustomActions {
             candidate.menuLayout = config.menuLayout.map(Self.disablingActions(in:))
+            candidate.sidebarMenuLayout = config.sidebarMenuLayout.map(Self.disablingActions(in:))
         }
         self.config = candidate
         self.json = candidate == config ? json : try ConfigFile.encode(candidate)
@@ -42,13 +52,13 @@ public struct ConfigImportReview: Sendable {
         )
     }
 
-    private static func actions(in node: MenuNode) -> [CustomAction] {
+    private static func actions(in node: MenuNode, surface: MenuSurface) -> [CustomAction] {
         switch node {
         case let .action(properties, definition) where definition.isCustomAction:
             return [.init(id: properties.id, name: properties.customTitle ?? properties.localizationKey ?? properties.id,
-                          definition: definition)]
+                          definition: definition, surface: surface)]
         case let .group(_, children):
-            return children.flatMap(actions(in:))
+            return children.flatMap { actions(in: $0, surface: surface) }
         default:
             return []
         }

@@ -97,10 +97,115 @@ final class FinderMenuTests: XCTestCase {
                                             + [.init(isDirectory: false)])])
         XCTAssertNil(renderer.build(.contextualMenuForItems, targetedURL: container, selectedURLs: [folder],
                                     snapshot: snapshot, action: action))
-        for kind in [FIMenuKind.contextualMenuForSidebar, .toolbarItemMenu] {
-            XCTAssertNil(renderer.build(kind, targetedURL: container, selectedURLs: [file], snapshot: snapshot,
-                                        action: action))
+        XCTAssertNil(renderer.build(.toolbarItemMenu, targetedURL: container, selectedURLs: [file], snapshot: snapshot,
+                                    action: action))
+    }
+
+    func testSidebarSupportsTargetsFolderFilePackageAndVirtualItems() throws {
+        XCTAssertTrue(FinderMenu.supports(.contextualMenuForSidebar))
+
+        let renderer = FinderMenu()
+        let folder = try XCTUnwrap(URL(string: "file:///Users/example/Projects/"))
+        let unrelatedMainSelection = try XCTUnwrap(URL(string: "file:///Users/example/Desktop/Other.txt"))
+        let file = try XCTUnwrap(URL(string: "file:///Users/example/Notes/todo.md"))
+        let notesDir = try XCTUnwrap(URL(string: "file:///Users/example/Notes/"))
+        let package = try XCTUnwrap(URL(string: "file:///Users/example/Apps/Demo.app/"))
+        let appsDir = try XCTUnwrap(URL(string: "file:///Users/example/Apps/"))
+        let terminal = AppReference.terminal
+        let editor = AppReference(bundleIdentifier: "com.apple.TextEdit")
+        let template = FileTemplate(id: "txt", name: "Note", extension: "txt", relativePath: "Note.txt")
+
+        let config = RightlyConfig(
+            settings: .init(defaultTerminal: terminal, enableSidebarMenu: true),
+            menuLayout: [
+                .action(.init(id: "window-only", customTitle: "Window Only"), definition: .copyFilename),
+            ],
+            sidebarMenuLayout: [
+                .action(.init(id: "s-term", localizationKey: "menu.openInTerminal", icon: .sfSymbol("terminal")),
+                        definition: .openInTerminal(app: terminal)),
+                .action(.init(id: "s-editor", customTitle: "Open In Editor"), definition: .openWithApp(app: editor)),
+                .action(.init(id: "s-copy-path", localizationKey: "menu.copyPath", icon: .sfSymbol("link")),
+                        definition: .copyPath()),
+                .action(.init(id: "s-copy-name", localizationKey: "menu.copyFilename"), definition: .copyFilename),
+                .action(.init(id: "s-new-file", localizationKey: "menu.newFile"), definition: .newFile),
+                .action(.init(id: "s-script", customTitle: "Run Script"),
+                        definition: .shellScript(script: "echo $RIGHTLY_CONTAINER_DIR")),
+            ],
+            fileTemplates: [template]
+        )
+        let bundle = Bundle(for: FinderMenuTests.self)
+        let english = try XCTUnwrap(bundle.url(forResource: "en", withExtension: "lproj").flatMap(Bundle.init(url:)))
+        let snapshot = FinderMenuSnapshot(config: config, bundle: english)
+
+        // 1. Sidebar folder target: containerURL == target, selectedItems == [target], ignores unrelated selectedURLs.
+        let folderMenu = try XCTUnwrap(renderer.build(
+            .contextualMenuForSidebar,
+            targetedURL: folder,
+            selectedURLs: [unrelatedMainSelection],
+            snapshot: snapshot,
+            action: action
+        ))
+        XCTAssertEqual(folderMenu.items.map(\.title), [
+            "Open in Terminal", "Open In Editor", "Copy Path", "Copy Filename", "New File", "Run Script",
+        ])
+        XCTAssertEqual(folderMenu.items[0].image?.size, NSSize(width: 16, height: 16))
+        XCTAssertEqual(folderMenu.items[2].image?.size, NSSize(width: 16, height: 16))
+
+        var clipboard: [String] = []
+        var requests: [ActionExecutionRequest] = []
+        for item in folderMenu.items {
+            renderer.perform(tag: item.tag, writeToPasteboard: { clipboard.append($0) }, dispatch: { requests.append($0) })
         }
+        XCTAssertEqual(clipboard, ["/Users/example/Projects", "Projects"])
+        XCTAssertEqual(requests.count, 4)
+        for request in requests {
+            XCTAssertEqual(request.containerURL, folder)
+            XCTAssertEqual(request.selectedURLs, [folder])
+            XCTAssertEqual(request.selectedItemMetadata, [.init(isDirectory: true, isPackage: false)])
+        }
+
+        // 2. Sidebar regular file target: containerURL == parent(target), selectedItems == [target].
+        let fileMenu = try XCTUnwrap(renderer.build(
+            .contextualMenuForSidebar, targetedURL: file, selectedURLs: [unrelatedMainSelection],
+            snapshot: snapshot, action: action
+        ))
+        clipboard.removeAll()
+        requests.removeAll()
+        for item in fileMenu.items {
+            renderer.perform(tag: item.tag, writeToPasteboard: { clipboard.append($0) }, dispatch: { requests.append($0) })
+        }
+        XCTAssertEqual(clipboard, ["/Users/example/Notes/todo.md", "todo.md"])
+        XCTAssertEqual(requests.count, 4)
+        for request in requests {
+            XCTAssertEqual(request.containerURL, notesDir)
+            XCTAssertEqual(request.selectedURLs, [file])
+            XCTAssertEqual(request.selectedItemMetadata, [.init(isDirectory: false, isPackage: false)])
+        }
+
+        // 3. Sidebar package target: containerURL == parent(target), isDirectory == true, isPackage == true.
+        let packageMenu = try XCTUnwrap(renderer.build(
+            .contextualMenuForSidebar, targetedURL: package, selectedURLs: [], snapshot: snapshot, action: action
+        ))
+        requests.removeAll()
+        renderer.perform(tag: packageMenu.items[1].tag, writeToPasteboard: { _ in }, dispatch: { requests.append($0) })
+        XCTAssertEqual(requests, [
+            .init(action: .openWithApp(app: editor), containerURL: appsDir, selectedURLs: [package],
+                  selectedItemMetadata: [.init(isDirectory: true, isPackage: true)]),
+        ])
+
+        // 4. Virtual / nil / non-file URLs return nil.
+        XCTAssertNil(renderer.build(.contextualMenuForSidebar, targetedURL: nil, selectedURLs: [folder],
+                                    snapshot: snapshot, action: action))
+        let nonFileURL = try XCTUnwrap(URL(string: "x-apple-finder://recents"))
+        XCTAssertNil(renderer.build(.contextualMenuForSidebar, targetedURL: nonFileURL, selectedURLs: [folder],
+                                    snapshot: snapshot, action: action))
+
+        // 5. Disabled enableSidebarMenu returns nil.
+        var disabledConfig = config
+        disabledConfig.settings.enableSidebarMenu = false
+        let disabledSnapshot = FinderMenuSnapshot(config: disabledConfig, bundle: english)
+        XCTAssertNil(renderer.build(.contextualMenuForSidebar, targetedURL: folder, selectedURLs: [],
+                                    snapshot: disabledSnapshot, action: action))
     }
 
     func testLearnedPackageTypeMatchesFileRulesWithoutAnExtensionRule() throws {
@@ -122,6 +227,60 @@ final class FinderMenuTests: XCTestCase {
         snapshot.recordPackageExtensions(FinderMenuSnapshot.classifyPackageExtensions(candidates))
         XCTAssertEqual(renderedTitles(snapshot), ["files"])
         XCTAssertTrue(snapshot.unclassifiedPackageExtensions(in: [directory]).isEmpty)
+    }
+
+    func testUncachedSidebarPackageUsesParentContainerOnFirstClick() throws {
+        let parent = try XCTUnwrap(URL(string: "file:///Work/"))
+        let package = try XCTUnwrap(URL(string: "file:///Work/Backup.sparsebundle/"))
+        let template = FileTemplate(id: "txt", name: "Note", extension: "txt", relativePath: "Note.txt")
+        let config = RightlyConfig(
+            sidebarMenuLayout: [
+                .action(.init(id: "newFile", customTitle: "New File"), definition: .newFile),
+                .action(.init(id: "term", customTitle: "Open in Terminal"), definition: .openInTerminal(app: .terminal)),
+                .action(.init(id: "script", customTitle: "Run Script"),
+                        definition: .shellScript(script: "echo $RIGHTLY_CONTAINER_DIR")),
+            ],
+            fileTemplates: [template]
+        )
+        let snapshot = FinderMenuSnapshot(config: config)
+        XCTAssertFalse(snapshot.isPackage(fileExtension: "sparsebundle"))
+
+        let renderer = FinderMenu()
+        let menu = try XCTUnwrap(renderer.build(
+            .contextualMenuForSidebar, targetedURL: package, selectedURLs: [], snapshot: snapshot, action: action
+        ))
+        var requests: [ActionExecutionRequest] = []
+        for item in menu.items {
+            if let submenu = item.submenu {
+                for subItem in submenu.items {
+                    renderer.perform(tag: subItem.tag, writeToPasteboard: { _ in }, dispatch: { requests.append($0) })
+                }
+            } else {
+                renderer.perform(tag: item.tag, writeToPasteboard: { _ in }, dispatch: { requests.append($0) })
+            }
+        }
+        XCTAssertEqual(requests.count, 3)
+        for request in requests {
+            XCTAssertEqual(request.containerURL, parent)
+            XCTAssertEqual(request.selectedURLs, [package])
+            XCTAssertEqual(request.selectedItemMetadata, [.init(isDirectory: true, isPackage: true)])
+        }
+    }
+
+    func testSidebarIconsArePreparedEvenWhenFinderWindowReachesIconBudget() throws {
+        let windowNodes: [MenuNode] = (0..<130).map { index in
+            .action(.init(id: "w-\(index)", customTitle: "W\(index)", icon: .sfSymbol("symbol.\(index)")),
+                    definition: .copyPath())
+        }
+        let sidebarNodes: [MenuNode] = [
+            .action(.init(id: "s-1", customTitle: "Sidebar Terminal", icon: .sfSymbol("terminal")),
+                    definition: .openInTerminal(app: .terminal)),
+        ]
+        let snapshot = FinderMenuSnapshot(config: RightlyConfig(
+            menuLayout: windowNodes,
+            sidebarMenuLayout: sidebarNodes
+        ))
+        XCTAssertNotNil(snapshot.image(.sfSymbol("terminal")))
     }
 
     func testFiftyNodeAppKitRendererP95IsUnderOneMillisecond() throws {
