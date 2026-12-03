@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Apple HIG macOS squircle drop shadow (824x824 plate centered on 1024x1024 canvas) -->
+    <filter id="higPlateShadow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.22"/>
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.12"/>
+    </filter>
+
+    <!-- Pure macOS light silver-white backdrop -->
+    <linearGradient id="ml3_bg" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F7F8FA"/>
+      <stop offset="100%" stop-color="#E0E3EA"/>
+    </linearGradient>
+
+    <!-- Subtle top specular rim on the squircle plate -->
+    <linearGradient id="ml3_rim" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.90"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.06"/>
+    </linearGradient>
+
+    <linearGradient id="ml3_ink" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#32353C"/>
+      <stop offset="100%" stop-color="#191A1E"/>
+    </linearGradient>
+
+    <filter id="ml3_shadow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#111318" flood-opacity="0.12"/>
+    </filter>
+
+    <clipPath id="higSquircle">
+      <rect x="100" y="100" width="824" height="824" rx="185.4" ry="185.4"/>
+    </clipPath>
+  </defs>
+
+  <!-- 824x824 macOS HIG Squircle Plate with Native Shadow -->
+  <g filter="url(#higPlateShadow)">
+    <rect x="100" y="100" width="824" height="824" rx="185.4" ry="185.4" fill="url(#ml3_bg)"/>
+  </g>
+
+  <!-- Icon Artwork Clipped to Squircle -->
+  <g clip-path="url(#higSquircle)">
+    <g transform="translate(100, 100) scale(0.8046875)">
+      <!-- Clean Architectural Monoline Profile Mouse (Light Mode, Facing Right) -->
+      <g filter="url(#ml3_shadow)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <!-- Subtle Light-Gray Tail Arc Behind -->
+        <path d="M 284 652
+                 C 192 652, 168 576, 208 514
+                 C 234 474, 276 462, 308 472"
+              stroke="#9DA3B1" stroke-width="34"/>
+
+        <!-- Main Mouse Body Silhouette (Sleek Computer-Mouse Arch + Snout to the Right) -->
+        <path d="M 288 652
+                 C 288 486, 412 396, 560 412
+                 C 672 424, 756 508, 804 598
+                 C 820 628, 798 652, 764 652
+                 L 288 652 Z"
+              stroke="url(#ml3_ink)" stroke-width="40"/>
+
+        <!-- Distinct Round Ear Arc Resting on Top -->
+        <circle cx="548" cy="396" r="88" fill="#F2F4F8" stroke="url(#ml3_ink)" stroke-width="38"/>
+        <circle cx="548" cy="396" r="34" stroke="#A6ACB9" stroke-width="22"/>
+      </g>
+
+      <!-- Crisp Minimalist Eye -->
+      <circle cx="668" cy="542" r="20" fill="#1E2025"/>
+    </g>
+
+    <!-- Crisp 1px HIG inner specular rim -->
+    <rect x="101.5" y="101.5" width="821" height="821" rx="184" ry="184" fill="none" stroke="url(#ml3_rim)" stroke-width="3"/>
+  </g>
+</svg>
