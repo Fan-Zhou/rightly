@@ -309,6 +309,28 @@ final class ActionExecutorTests: XCTestCase {
         XCTFail("Descendant \(descendant) still exists after the action timed out")
     }
 
+    func testClipboardOutputPreservesExistingContentsOnScriptFailureAndTimeout() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        for (command, timedOut) in [("exit 7", false), ("exec /bin/sleep 30", true)] {
+            let environment = RecordingEnvironment()
+            environment.clipboard = "existing clipboard contents"
+            let result = await ActionExecutor(environment: environment).execute(.init(
+                action: .shellScript(interpreter: "/bin/sh", script: "printf 'partial output'; \(command)",
+                                     timeoutSeconds: timedOut ? 1 : nil, outputMode: .clipboard),
+                containerURL: directory
+            ))
+
+            XCTAssertFalse(result.success)
+            XCTAssertEqual(result.timedOut, timedOut)
+            if !timedOut { XCTAssertEqual(result.exitCode, 7) }
+            XCTAssertEqual(result.stdout, "partial output")
+            XCTAssertEqual(environment.clipboard, "existing clipboard contents", command)
+            XCTAssertEqual(environment.notifications, [try XCTUnwrap(result.errorMessage)])
+        }
+    }
+
     func testNotificationOutputAndSilentFailureUseFirstLine() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

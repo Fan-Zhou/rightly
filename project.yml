@@ -70,7 +70,7 @@ targets:
           mkdir -p "$(dirname "$SCRIPT_OUTPUT_FILE_0")"
           cp "$SCRIPT_INPUT_FILE_0" "$SCRIPT_OUTPUT_FILE_0"
           /usr/bin/plutil -replace Label -string "${RIGHTLY_HOST_BUNDLE_ID}.action-helper" "$SCRIPT_OUTPUT_FILE_0"
-          /usr/bin/plutil -replace AssociatedBundleIdentifiers.0 -string "$RIGHTLY_HOST_BUNDLE_ID" "$SCRIPT_OUTPUT_FILE_0"
+          /usr/bin/plutil -replace AssociatedBundleIdentifiers -json "[\"${RIGHTLY_HOST_BUNDLE_ID}\"]" "$SCRIPT_OUTPUT_FILE_0"
           /usr/bin/plutil -replace MachServices -json "{\"${RIGHTLY_APP_GROUP_ID}.action-helper\":true}" "$SCRIPT_OUTPUT_FILE_0"
 
   RightlyFinderExtension:

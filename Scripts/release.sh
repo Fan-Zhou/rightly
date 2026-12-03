@@ -123,6 +123,7 @@ for bundle in "${sparkle_code[@]:1:3}"; do
 done
 launch_agent="$app/Contents/Library/LaunchAgents/$RIGHTLY_HOST_BUNDLE_ID.action-helper.plist"
 [[ $(plist Label "$launch_agent") == "$RIGHTLY_HOST_BUNDLE_ID.action-helper" \
+   && $(/usr/bin/plutil -extract AssociatedBundleIdentifiers raw -expect array -o - "$launch_agent") == 1 \
    && $(plist AssociatedBundleIdentifiers.0 "$launch_agent") == "$RIGHTLY_HOST_BUNDLE_ID" \
    && "$app/$(plist BundleProgram "$launch_agent")" == "$helper/Contents/MacOS/RightlyActionHelper" ]] \
     || fail 'The LaunchAgent does not refer to the archived Host App and Action Helper.'

@@ -159,7 +159,7 @@ public struct ActionExecutor {
             errorMessage = nil
         }
 
-        if mode == .clipboard { environment.writeToPasteboard(output.stdout) }
+        if errorMessage == nil, mode == .clipboard { environment.writeToPasteboard(output.stdout) }
         if let errorMessage {
             let detail = Self.summary(of: output.stderr)
             environment.postNotification(title: "Rightly", body: detail.isEmpty ? errorMessage : detail)
