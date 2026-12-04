@@ -27,15 +27,34 @@ struct MenuIconPicker: View {
                 search = ""
                 showingSymbols = true
             } label: {
-                switch icon {
-                case .none: Text("No Icon")
-                case .appIcon: Label("Target App", systemImage: "app")
-                case .sfSymbol(let name): Label(name, systemImage: name).lineLimit(1)
+                HStack(spacing: 4) {
+                    iconPreview
+                        .frame(width: 16, height: 16)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
                 }
             }
             .accessibilityLabel("Choose Menu Icon")
             .accessibilityValue(iconName)
+            .help(iconName)
             .popover(isPresented: $showingSymbols, arrowEdge: .bottom) { choices }
+        }
+    }
+
+    @ViewBuilder
+    private var iconPreview: some View {
+        switch icon {
+        case .none:
+            Image(systemName: "nosign").foregroundStyle(.secondary)
+        case .appIcon(let ref):
+            if let url = ref.installedURL {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit()
+            } else {
+                Image(systemName: "app")
+            }
+        case .sfSymbol(let name):
+            Image(systemName: name)
         }
     }
 
@@ -52,7 +71,20 @@ struct MenuIconPicker: View {
             HStack {
                 Button("No Icon", systemImage: "nosign") { select(.none) }
                 if let app {
-                    Button("Target App", systemImage: "app") { select(.appIcon(app)) }
+                    Button { select(.appIcon(app)) } label: {
+                        Label {
+                            Text("Target App")
+                        } icon: {
+                            if let url = app.installedURL {
+                                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 14, height: 14)
+                            } else {
+                                Image(systemName: "app")
+                            }
+                        }
+                    }
                 }
             }
             Divider()

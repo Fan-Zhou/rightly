@@ -63,14 +63,22 @@ struct MenuInspectorView: View {
         return InspectorSection("Appearance") {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Display Name").fontWeight(.medium)
-                TextField("Display Name", text: Binding(
-                    get: { title.wrappedValue ?? "" },
-                    set: { title.wrappedValue = $0.isEmpty ? nil : $0 }
-                ), prompt: Text(verbatim: node.defaultTitle))
-                .textFieldStyle(.roundedBorder)
-                if node.definition?.isCustomAction != true, node.localizationKey != nil, node.customTitle != nil {
-                    Button("Restore Default Name") { title.wrappedValue = nil }
+                HStack(spacing: 6) {
+                    TextField("Display Name", text: Binding(
+                        get: { title.wrappedValue ?? "" },
+                        set: { title.wrappedValue = $0.isEmpty ? nil : $0 }
+                    ), prompt: Text(verbatim: node.defaultTitle))
+                    .textFieldStyle(.roundedBorder)
+                    if node.definition?.isCustomAction != true, node.localizationKey != nil, node.customTitle != nil {
+                        Button {
+                            title.wrappedValue = nil
+                        } label: {
+                            Image(systemName: "arrow.counterclockwise")
+                        }
                         .controlSize(.small)
+                        .accessibilityLabel("Restore Default Name")
+                        .help("Restore Default Name")
+                    }
                 }
             }
             MenuIconPicker(icon: properties(node, \.icon), app: node.definition?.targetApp)
@@ -125,14 +133,14 @@ struct MenuInspectorView: View {
                         if app.bundleIdentifier == choice.bundleIdentifier {
                             Label(name, systemImage: "checkmark")
                         } else {
-                            Text(verbatim: name)
+                            appMenuLabel(choice, title: name)
                         }
                     }
                 }
                 if !choices.isEmpty { Divider() }
                 Button("Choose Other Application…") { chooseApplication(set) }
             } label: {
-                Text(verbatim: app.displayName)
+                appMenuLabel(app, title: app.displayName)
             }
             .accessibilityLabel("Target Application")
             if app.installedURL == nil {
@@ -140,6 +148,22 @@ struct MenuInspectorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func appMenuLabel(_ app: AppReference, title: String) -> some View {
+        if let url = app.installedURL {
+            Label {
+                Text(verbatim: title)
+            } icon: {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 16, height: 16)
+            }
+        } else {
+            Text(verbatim: title)
         }
     }
 
@@ -191,26 +215,40 @@ struct InspectorSection<Content: View>: View {
 private struct SelectionContextEditor: View {
     @Binding var rule: SelectionContextRule
     @State private var extensionDraft = ""
+    @State private var showingTargetsInfo = false
+    @State private var showingExtensionsInfo = false
 
     var body: some View {
         InspectorSection("Selection Context") {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Finder Targets").fontWeight(.medium)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { targetToggles }
-                    VStack(alignment: .leading, spacing: 4) { targetToggles }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 4) {
+                    Text("Finder Targets").fontWeight(.medium)
+                    infoButton(isPresented: $showingTargetsInfo,
+                               accessibilityLabel: "Finder Targets info",
+                               message: "macOS packages match as files.")
                 }
-                Text("macOS packages match as files.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { targetToggles }
+                    VStack(alignment: .leading, spacing: 5) { targetToggles }
+                }
             }
-            Picker("Selection Count", selection: $rule.selectionCount) {
-                Text("Any").tag(SelectionContextRule.SelectionCount.any)
-                Text("Single").tag(SelectionContextRule.SelectionCount.single)
-                Text("Multiple").tag(SelectionContextRule.SelectionCount.multiple)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Selection Count").fontWeight(.medium)
+                Picker("Selection Count", selection: $rule.selectionCount) {
+                    Text("Any").tag(SelectionContextRule.SelectionCount.any)
+                    Text("Single").tag(SelectionContextRule.SelectionCount.single)
+                    Text("Multiple").tag(SelectionContextRule.SelectionCount.multiple)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Allowed File Extensions").fontWeight(.medium)
+                HStack(spacing: 4) {
+                    Text("Allowed File Extensions").fontWeight(.medium)
+                    infoButton(isPresented: $showingExtensionsInfo,
+                               accessibilityLabel: "Allowed File Extensions info",
+                               message: "Case-insensitive. Every selected item must match. Leave empty to allow any extension.")
+                }
                 HStack {
                     TextField("Allowed File Extensions", text: $extensionDraft, prompt: Text(verbatim: "md, txt"))
                         .textFieldStyle(.roundedBorder)
@@ -238,26 +276,46 @@ private struct SelectionContextEditor: View {
                         }
                     }
                 }
-                Text("Case-insensitive. Every selected item must match. Leave empty to allow any extension.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
     }
 
-    @ViewBuilder private var targetToggles: some View {
-        target("Folder Background", .background)
-        target("Files", .file)
-        target("Folders", .folder)
+    private func infoButton(isPresented: Binding<Bool>, accessibilityLabel: LocalizedStringKey, message: LocalizedStringKey) -> some View {
+        Button {
+            isPresented.wrappedValue.toggle()
+        } label: {
+            Image(systemName: "info.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
+        .help(message)
+        .popover(isPresented: isPresented, arrowEdge: .trailing) {
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 220, alignment: .leading)
+                .padding(10)
+        }
     }
 
-    private func target(_ title: LocalizedStringKey, _ kind: SelectionContextRule.TargetKind) -> some View {
-        Toggle(title, isOn: Binding(get: { rule.targetKinds.contains(kind) }, set: { enabled in
+    @ViewBuilder private var targetToggles: some View {
+        target("Folder Background", symbol: "rectangle.dashed", .background)
+        target("Files", symbol: "doc", .file)
+        target("Folders", symbol: "folder", .folder)
+    }
+
+    private func target(_ title: LocalizedStringKey, symbol: String, _ kind: SelectionContextRule.TargetKind) -> some View {
+        Toggle(isOn: Binding(get: { rule.targetKinds.contains(kind) }, set: { enabled in
             var kinds = Set(rule.targetKinds)
             if enabled { kinds.insert(kind) } else { kinds.remove(kind) }
             rule.targetKinds = SelectionContextRule.TargetKind.allCases.filter { kinds.contains($0) }
-        }))
-        .toggleStyle(.checkbox)
+        })) {
+            Label(title, systemImage: symbol)
+        }
+        .toggleStyle(.button)
+        .controlSize(.small)
         .fixedSize()
     }
 

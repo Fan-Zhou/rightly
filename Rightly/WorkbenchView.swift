@@ -74,15 +74,9 @@ struct WorkbenchView: View {
             .navigationTitle(Text((page ?? .menu).title))
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button {
+                    FinderStatusToolbarButton(diagnostics: model.diagnostics) {
                         page = .general
-                    } label: {
-                        FinderExtensionStatus(diagnostics: model.diagnostics, includeName: true)
                     }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .accessibilityHint(Text(.init("workbench.finderStatus.help", defaultValue: "Open General & Status")))
-                    .help(Text(.init("workbench.finderStatus.help", defaultValue: "Open General & Status")))
                 }
             }
         }
@@ -97,55 +91,116 @@ struct WorkbenchView: View {
     }
 }
 
-private struct WorkbenchNotices: View {
-    @ObservedObject var model: HostWorkbenchModel
+private struct FinderStatusToolbarButton: View {
     @ObservedObject var diagnostics: HostDiagnostics
+    let action: () -> Void
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            notices
-            ScrollView { notices }
-                .frame(maxHeight: 240)
+        let statusView = FinderExtensionStatus(diagnostics: diagnostics, compact: true)
+        Button(action: action) {
+            statusView
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .accessibilityHint(Text(.init("workbench.finderStatus.help", defaultValue: "Open General & Status")))
+        .help(Text(.init("status.extension.label", defaultValue: "Finder Extension: \(String(localized: statusView.statusText))")))
+    }
+}
+
+private struct WorkbenchNotices: View {
+    private enum Notice: Identifiable {
+        case installLocation
+        case finderRefresh
+        case configError(String)
+        case configRecovered(URL)
+        case configNewerVersion(Int)
+        case onboarding
+
+        var id: String {
+            switch self {
+            case .installLocation: "installLocation"
+            case .finderRefresh: "finderRefresh"
+            case .configError: "configError"
+            case .configRecovered: "configRecovered"
+            case .configNewerVersion: "configNewerVersion"
+            case .onboarding: "onboarding"
+            }
         }
     }
 
-    private var notices: some View {
+    @ObservedObject var model: HostWorkbenchModel
+    @ObservedObject var diagnostics: HostDiagnostics
+
+    private var activeNotices: [Notice] {
+        var items: [Notice] = []
+        if diagnostics.needsInstallLocation { items.append(.installLocation) }
+        if diagnostics.finderRefreshSuggested && diagnostics.extensionEnabled == true { items.append(.finderRefresh) }
+        if let error = model.configError {
+            items.append(.configError(error))
+        } else if case let .recovered(backupURL) = model.configState {
+            items.append(.configRecovered(backupURL))
+        } else if case let .newerVersion(version) = model.configState {
+            items.append(.configNewerVersion(version))
+        }
+        items.append(.onboarding)
+        return items
+    }
+
+    var body: some View {
+        let items = activeNotices
+        if !items.isEmpty {
+            ViewThatFits(in: .vertical) {
+                noticeStack(items)
+                ScrollView { noticeStack(items) }
+                    .frame(maxHeight: 240)
+            }
+        }
+    }
+
+    private func noticeStack(_ items: [Notice]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            if diagnostics.needsInstallLocation {
-                NoticeRow(symbol: "arrow.down.app") {
-                    Text(.init("workbench.installHint", defaultValue: "Move Rightly to Applications before enabling the Finder Extension. Then open Rightly from Applications."))
-                }
+            ForEach(items) { notice in
+                noticeView(for: notice)
             }
-            if diagnostics.finderRefreshSuggested && diagnostics.extensionEnabled == true {
-                NoticeRow(symbol: "arrow.clockwise") {
-                    Text(.init("workbench.finderRefresh", defaultValue: "Finder may still be using an earlier copy of the Rightly extension."))
-                    FinderRefreshButton(diagnostics: diagnostics)
-                }
-            }
-            if let error = model.configError {
-                NoticeRow(symbol: "exclamationmark.triangle") {
-                    Text(.init("config.loadError", defaultValue: "Rightly could not load the configuration."))
-                    Text(verbatim: error).foregroundStyle(.secondary)
-                    Button {
-                        model.loadConfiguration()
-                    } label: {
-                        Text(.init("config.retry", defaultValue: "Retry"))
-                    }
-                }
-            } else if case let .recovered(backupURL) = model.configState {
-                NoticeRow(symbol: "exclamationmark.triangle") {
-                    Text(.init("config.recovered", defaultValue: "Rightly restored the default configuration. The damaged file was backed up here."))
-                    Text(verbatim: backupURL.path).foregroundStyle(.secondary).textSelection(.enabled)
-                }
-            } else if case let .newerVersion(version) = model.configState {
-                NoticeRow(symbol: "lock") {
-                    Text(.init("config.newerVersion", defaultValue: "This configuration uses schema version \(version). Rightly is showing defaults in read-only mode. Update Rightly to edit it."))
-                }
-            }
-            OnboardingView(diagnostics: diagnostics)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+
+    @ViewBuilder
+    private func noticeView(for notice: Notice) -> some View {
+        switch notice {
+        case .installLocation:
+            NoticeRow(symbol: "arrow.down.app") {
+                Text(.init("workbench.installHint", defaultValue: "Move Rightly to Applications before enabling the Finder Extension. Then open Rightly from Applications."))
+            }
+        case .finderRefresh:
+            NoticeRow(symbol: "arrow.clockwise") {
+                Text(.init("workbench.finderRefresh", defaultValue: "Finder may still be using an earlier copy of the Rightly extension."))
+                FinderRefreshButton(diagnostics: diagnostics)
+            }
+        case let .configError(error):
+            NoticeRow(symbol: "exclamationmark.triangle") {
+                Text(.init("config.loadError", defaultValue: "Rightly could not load the configuration."))
+                Text(verbatim: error).foregroundStyle(.secondary)
+                Button {
+                    model.loadConfiguration()
+                } label: {
+                    Text(.init("config.retry", defaultValue: "Retry"))
+                }
+            }
+        case let .configRecovered(backupURL):
+            NoticeRow(symbol: "exclamationmark.triangle") {
+                Text(.init("config.recovered", defaultValue: "Rightly restored the default configuration. The damaged file was backed up here."))
+                Text(verbatim: backupURL.path).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+        case let .configNewerVersion(version):
+            NoticeRow(symbol: "lock") {
+                Text(.init("config.newerVersion", defaultValue: "This configuration uses schema version \(version). Rightly is showing defaults in read-only mode. Update Rightly to edit it."))
+            }
+        case .onboarding:
+            OnboardingView(diagnostics: diagnostics)
+        }
     }
 }
 

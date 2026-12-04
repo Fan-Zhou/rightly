@@ -30,16 +30,17 @@ struct ScriptActionEditor: View {
                 .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.quaternary).allowsHitTesting(false) }
                 .accessibilityLabel("Script source")
             variableButtons(settings.kind)
-            (settings.kind == .shell ? Text("Use \"$@\" for the selected paths.")
-                 : Text("Use on run argv to receive the selected paths."))
+            (settings.kind == .shell
+                ? Text("Use \"$@\" for the selected paths.")
+                : Text("Use on run argv to receive the selected paths."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
             timeoutControl
             Picker("Output", selection: field(\.outputMode)) {
-                Text("Silent").tag(ActionOutputMode.silent)
-                Text("System Notification").tag(ActionOutputMode.notify)
-                Text("Copy to Clipboard").tag(ActionOutputMode.clipboard)
+                Label("Silent", systemImage: "speaker.slash").tag(ActionOutputMode.silent)
+                Label("System Notification", systemImage: "bell").tag(ActionOutputMode.notify)
+                Label("Copy to Clipboard", systemImage: "doc.on.clipboard").tag(ActionOutputMode.clipboard)
             }
         }
         Divider()
@@ -52,14 +53,14 @@ struct ScriptActionEditor: View {
                 insertionButton(name, insert: kind == .shell ? "\"$\(name)\"" : "(system attribute \"\(name)\")")
             }
             if kind == .shell {
-                insertionButton("\"$@\"", insert: "\"$@\"")
+                insertionButton("\"$@\"", insert: "\"$@\"", help: "Use \"$@\" for the selected paths.")
             } else {
-                insertionButton("on run argv", insert: "on run argv\n\t\nend run")
+                insertionButton("on run argv", insert: "on run argv\n\t\nend run", help: "Use on run argv to receive the selected paths.")
             }
         }
     }
 
-    private func insertionButton(_ title: String, insert: String) -> some View {
+    private func insertionButton(_ title: String, insert: String, help: LocalizedStringKey? = nil) -> some View {
         Button { editor.insert(insert) } label: {
             Text(verbatim: title).lineLimit(1)
                 .font(.system(.caption2, design: .monospaced))
@@ -67,8 +68,8 @@ struct ScriptActionEditor: View {
         .controlSize(.small)
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
-        .accessibilityHint("Insert \(title) at the cursor")
-        .help("Insert \(title) at the cursor")
+        .accessibilityHint(help ?? LocalizedStringKey("Insert \(title) at the cursor"))
+        .help(help ?? LocalizedStringKey("Insert \(title) at the cursor"))
     }
 
     private var timeoutControl: some View {
@@ -84,7 +85,9 @@ struct ScriptActionEditor: View {
                 ), format: .number.grouping(.never))
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 58)
-                Text("seconds").foregroundStyle(.secondary)
+                Text("s")
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("seconds")
             }
         }
     }

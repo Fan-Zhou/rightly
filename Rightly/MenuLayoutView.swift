@@ -5,6 +5,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct MenuLayoutView: View {
+    private static let disclosureWidth: CGFloat = 28
+
     @ObservedObject var model: HostWorkbenchModel
     @Binding var surface: MenuSurface
     @Binding var selection: String?
@@ -33,9 +35,15 @@ struct MenuLayoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Menu Layout").font(.headline).accessibilityAddTraits(.isHeader)
-                    Spacer()
+                HStack(spacing: 8) {
+                    Picker("Menu Surface", selection: $surface) {
+                        Label("Finder Window", systemImage: "macwindow").tag(MenuSurface.finderWindow)
+                        Label("Sidebar", systemImage: "sidebar.left").tag(MenuSurface.sidebar)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .accessibilityLabel("Menu Surface")
+                    .accessibilityHint("Choose which Finder menu layout to edit")
                     Menu { additions(at: .rootEnd, depth: 0) } label: {
                         Label("Add Menu Item", systemImage: "plus")
                             .labelStyle(.iconOnly)
@@ -46,14 +54,6 @@ struct MenuLayoutView: View {
                     .help("Add a top-level menu item")
                     .disabled(!model.canEditConfig)
                 }
-                Picker("Menu Surface", selection: $surface) {
-                    Text("Finder Window").tag(MenuSurface.finderWindow)
-                    Text("Sidebar").tag(MenuSurface.sidebar)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .accessibilityLabel("Menu Surface")
-                .accessibilityHint("Choose which Finder menu layout to edit")
                 if surface == .sidebar {
                     Toggle("Enable Sidebar Menu", isOn: Binding(
                         get: { sidebarMenuEnabled },
@@ -147,13 +147,14 @@ struct MenuLayoutView: View {
                 } label: {
                     Image(systemName: isCollapsed(row.id) ? "chevron.right" : "chevron.down")
                         .font(.system(size: 9, weight: .semibold))
-                        .frame(width: 14, height: 24)
+                        .frame(width: Self.disclosureWidth, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isCollapsed(row.id)
                                     ? Text("Expand \(row.node.displayTitle)") : Text("Collapse \(row.node.displayTitle)"))
             } else {
-                Color.clear.frame(width: 14)
+                Color.clear.frame(width: Self.disclosureWidth)
             }
 
             let title = Button {
@@ -180,24 +181,24 @@ struct MenuLayoutView: View {
             }
 
             if let app = row.node.definition?.targetApp, app.installedURL == nil {
-                Label("App not found", systemImage: "exclamationmark.circle")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .background(.quaternary, in: Capsule())
-                    .help("Choose an installed app in the Inspector.")
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(Color(nsColor: .systemOrange))
+                    .accessibilityLabel("App not found")
+                    .help("App not found. Choose an installed application.")
             }
 
-            Menu { rowActions(row) } label: {
-                Image(systemName: "ellipsis.circle")
+            if selected || hoveredID == row.id {
+                Menu { rowActions(row) } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("Actions for \(row.node.displayTitle)")
+                .accessibilityHint("Opens commands for moving or deleting this item")
+                .disabled(!model.canEditConfig)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel("Actions for \(row.node.displayTitle)")
-            .accessibilityHint("Opens commands for moving or deleting this item")
-            .disabled(!model.canEditConfig)
 
             Toggle("Enable \(row.node.displayTitle)", isOn: Binding(
                 get: { row.node.isEnabled },
@@ -243,7 +244,7 @@ struct MenuLayoutView: View {
         Color.clear
             .frame(height: height)
             .contentShape(Rectangle())
-            .padding(.leading, CGFloat(indent) * 16 + 18)
+            .padding(.leading, CGFloat(indent) * 16 + Self.disclosureWidth + 4)
             .modifier(MenuDropTarget(destination: destination, enabled: model.canEditConfig,
                                      isLine: true, perform: dropItem))
             .accessibilityHidden(true)

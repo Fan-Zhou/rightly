@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct FileTemplatesView: View {
     @ObservedObject var model: HostWorkbenchModel
     @State private var selection: String?
+    @State private var hoveredID: String?
     @FocusState private var listFocused: Bool
     @State private var availableFiles: [String: URL] = [:]
     @State private var editor: FileTemplateEditor.Mode?
@@ -18,33 +19,35 @@ struct FileTemplatesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
+                Button {
+                    openTemplatesFolder()
+                } label: {
+                    Label("Open Templates Folder in Finder", systemImage: "folder")
+                        .labelStyle(.iconOnly)
+                }
+                .help("Open Templates Folder in Finder")
+                .accessibilityLabel("Open Templates Folder in Finder")
+                .disabled(model.store == nil)
+
                 Spacer()
                 Button {
                     editor = .create
                 } label: {
                     Label("Blank Template…", systemImage: "plus")
                 }
+                .disabled(!model.canEditConfig)
                 Button {
                     importFile()
                 } label: {
                     Label("Import File…", systemImage: "square.and.arrow.down")
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(!model.canEditConfig)
             }
-            .disabled(!model.canEditConfig)
-            .padding(16)
+            .padding(12)
 
             Divider()
             templateList
-            Divider()
-
-            Button {
-                openTemplatesFolder()
-            } label: {
-                Label("Open Templates Folder in Finder", systemImage: "folder")
-            }
-            .disabled(model.store == nil)
-            .padding(16)
         }
         .onChange(of: templates, initial: true) { _, updated in
             if let selection, !updated.contains(where: { $0.id == selection }) {
@@ -108,6 +111,8 @@ struct FileTemplatesView: View {
         let fileExtension = file?.pathExtension ?? template.extension
         let type = UTType(filenameExtension: fileExtension) ?? .data
 
+        let isActive = selection == template.id || hoveredID == template.id
+
         return HStack(spacing: 10) {
             Image(nsImage: NSWorkspace.shared.icon(for: type))
                 .resizable()
@@ -135,33 +140,38 @@ struct FileTemplatesView: View {
             .layoutPriority(1)
 
             if file == nil {
-                Button("Rebind File…") { rebind(template) }
-                    .buttonStyle(.bordered)
-                    .disabled(!model.canEditConfig)
+                Button("Rebind File…") {
+                    rebind(template)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(!model.canEditConfig)
             }
-            Button {
-                selection = template.id
-                editor = .edit(template)
-            } label: {
-                Label("Edit Template…", systemImage: "pencil")
-                    .labelStyle(.iconOnly)
-            }
-            .buttonStyle(.borderless)
-            .help("Edit Template…")
-            .accessibilityLabel("Edit \(template.name)")
-            .disabled(!model.canEditConfig)
+            if isActive {
+                Button {
+                    selection = template.id
+                    editor = .edit(template)
+                } label: {
+                    Label("Edit Template…", systemImage: "pencil")
+                        .labelStyle(.iconOnly)
+                }
+                .buttonStyle(.borderless)
+                .help("Edit Template…")
+                .accessibilityLabel("Edit \(template.name)")
+                .disabled(!model.canEditConfig)
 
-            Menu {
-                templateActions(template)
-            } label: {
-                Image(systemName: "ellipsis.circle")
+                Menu {
+                    templateActions(template)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel("Actions for \(template.name)")
+                .accessibilityHint("Opens commands for moving or deleting this template")
+                .disabled(!model.canEditConfig)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel("Actions for \(template.name)")
-            .accessibilityHint("Opens commands for moving or deleting this template")
-            .disabled(!model.canEditConfig)
 
             Toggle("Enable \(template.name) (\(template.filename))", isOn: Binding(
                 get: { template.isEnabled },
@@ -174,6 +184,9 @@ struct FileTemplatesView: View {
             .disabled(!model.canEditConfig)
         }
         .padding(.vertical, 5)
+        .onHover { inside in
+            if inside { hoveredID = template.id } else if hoveredID == template.id { hoveredID = nil }
+        }
         .contextMenu { templateActions(template) }
         .accessibilityElement(children: .contain)
     }

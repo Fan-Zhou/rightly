@@ -9,7 +9,11 @@ struct FinderRefreshButton: View {
         Button {
             confirming = true
         } label: {
-            Text(.init("finder.refresh.button", defaultValue: "Refresh Finder…"))
+            Label {
+                Text(.init("finder.refresh.button", defaultValue: "Refresh Finder…"))
+            } icon: {
+                Image(systemName: "arrow.clockwise")
+            }
         }
         .accessibilityHint("Opens a confirmation before restarting Finder")
         .disabled(diagnostics.restartingFinder)

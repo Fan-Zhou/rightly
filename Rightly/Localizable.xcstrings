@@ -241,6 +241,22 @@
         }
       }
     },
+    "Allowed File Extensions info": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allowed File Extensions info"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许的文件扩展名说明"
+          }
+        }
+      }
+    },
     "Any": {
       "localizations": {
         "en": {
@@ -1165,6 +1181,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "适用的 Finder 项目"
+          }
+        }
+      }
+    },
+    "Finder Targets info": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder Targets info"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "访达目标说明"
           }
         }
       }
@@ -3249,6 +3281,22 @@
         }
       }
     },
+    "s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "秒"
+          }
+        }
+      }
+    },
     "seconds": {
       "localizations": {
         "en": {
@@ -3261,6 +3309,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "秒"
+          }
+        }
+      }
+    },
+    "setup.extension.manualSteps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual setup path"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动开启步骤"
           }
         }
       }
@@ -3437,6 +3501,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在检查…"
+          }
+        }
+      }
+    },
+    "status.extension.compact": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "访达"
           }
         }
       }
