@@ -81,7 +81,7 @@ final class FinderMenuTests: XCTestCase {
         var clipboard: [String] = []
         var requests: [ActionExecutionRequest] = []
         renderer.perform(tag: background.items[0].tag, writeToPasteboard: { clipboard.append($0) },
-                         dispatch: { requests.append($0) })
+                         dispatch: { requests.append($0.resolvedRequest()) })
         XCTAssertEqual(clipboard, ["/Users/example/文档 #"])
         XCTAssertEqual(requests, [])
 
@@ -89,7 +89,7 @@ final class FinderMenuTests: XCTestCase {
                                                 selectedURLs: packages + [file], snapshot: snapshot, action: action))
         XCTAssertEqual(items.items.map(\.title), ["Open Files"])
         renderer.perform(tag: items.items[0].tag, writeToPasteboard: { clipboard.append($0) },
-                         dispatch: { requests.append($0) })
+                         dispatch: { requests.append($0.resolvedRequest()) })
         XCTAssertEqual(clipboard.count, 1)
         XCTAssertEqual(requests, [.init(action: .openWithApp(app: app), containerURL: container,
                                         selectedURLs: packages + [file], selectedItemMetadata:
@@ -154,7 +154,8 @@ final class FinderMenuTests: XCTestCase {
         var clipboard: [String] = []
         var requests: [ActionExecutionRequest] = []
         for item in folderMenu.items {
-            renderer.perform(tag: item.tag, writeToPasteboard: { clipboard.append($0) }, dispatch: { requests.append($0) })
+            renderer.perform(tag: item.tag, writeToPasteboard: { clipboard.append($0) },
+                             dispatch: { requests.append($0.resolvedRequest()) })
         }
         XCTAssertEqual(clipboard, ["/Users/example/Projects", "Projects"])
         XCTAssertEqual(requests.count, 4)
@@ -172,7 +173,8 @@ final class FinderMenuTests: XCTestCase {
         clipboard.removeAll()
         requests.removeAll()
         for item in fileMenu.items {
-            renderer.perform(tag: item.tag, writeToPasteboard: { clipboard.append($0) }, dispatch: { requests.append($0) })
+            renderer.perform(tag: item.tag, writeToPasteboard: { clipboard.append($0) },
+                             dispatch: { requests.append($0.resolvedRequest()) })
         }
         XCTAssertEqual(clipboard, ["/Users/example/Notes/todo.md", "todo.md"])
         XCTAssertEqual(requests.count, 4)
@@ -187,7 +189,8 @@ final class FinderMenuTests: XCTestCase {
             .contextualMenuForSidebar, targetedURL: package, selectedURLs: [], snapshot: snapshot, action: action
         ))
         requests.removeAll()
-        renderer.perform(tag: packageMenu.items[1].tag, writeToPasteboard: { _ in }, dispatch: { requests.append($0) })
+        renderer.perform(tag: packageMenu.items[1].tag, writeToPasteboard: { _ in },
+                         dispatch: { requests.append($0.resolvedRequest()) })
         XCTAssertEqual(requests, [
             .init(action: .openWithApp(app: editor), containerURL: appsDir, selectedURLs: [package],
                   selectedItemMetadata: [.init(isDirectory: true, isPackage: true)]),
@@ -234,11 +237,17 @@ final class FinderMenuTests: XCTestCase {
         let package = try XCTUnwrap(URL(string: "file:///Work/Backup.sparsebundle/"))
         let template = FileTemplate(id: "txt", name: "Note", extension: "txt", relativePath: "Note.txt")
         let config = RightlyConfig(
+            menuLayout: [
+                .action(.init(id: "windowScript", customTitle: "Window Script"),
+                        definition: .shellScript(script: "echo $RIGHTLY_CONTAINER_DIR")),
+            ],
             sidebarMenuLayout: [
                 .action(.init(id: "newFile", customTitle: "New File"), definition: .newFile),
                 .action(.init(id: "term", customTitle: "Open in Terminal"), definition: .openInTerminal(app: .terminal)),
                 .action(.init(id: "script", customTitle: "Run Script"),
                         definition: .shellScript(script: "echo $RIGHTLY_CONTAINER_DIR")),
+                .action(.init(id: "editor", customTitle: "Open In Editor"),
+                        definition: .openWithApp(app: .init(bundleIdentifier: "com.apple.TextEdit"))),
             ],
             fileTemplates: [template]
         )
@@ -249,22 +258,41 @@ final class FinderMenuTests: XCTestCase {
         let menu = try XCTUnwrap(renderer.build(
             .contextualMenuForSidebar, targetedURL: package, selectedURLs: [], snapshot: snapshot, action: action
         ))
-        var requests: [ActionExecutionRequest] = []
+        var actions: [FinderMenu.HelperAction] = []
         for item in menu.items {
-            if let submenu = item.submenu {
-                for subItem in submenu.items {
-                    renderer.perform(tag: subItem.tag, writeToPasteboard: { _ in }, dispatch: { requests.append($0) })
-                }
-            } else {
-                renderer.perform(tag: item.tag, writeToPasteboard: { _ in }, dispatch: { requests.append($0) })
-            }
+            renderer.perform(tag: item.tag, writeToPasteboard: { _ in XCTFail("Unexpected clipboard write") },
+                             dispatch: { actions.append($0) })
         }
-        XCTAssertEqual(requests.count, 3)
-        for request in requests {
+        XCTAssertEqual(actions.count, 4)
+        for action in actions.prefix(3) {
+            let request = action.resolvedRequest()
             XCTAssertEqual(request.containerURL, parent)
             XCTAssertEqual(request.selectedURLs, [package])
             XCTAssertEqual(request.selectedItemMetadata, [.init(isDirectory: true, isPackage: true)])
         }
+        let newFile = try XCTUnwrap(actions.first).resolvedRequest()
+        XCTAssertEqual(newFile.templateRelativePath, "Note.txt")
+        XCTAssertEqual(newFile.templateFilename, "Note.txt")
+
+        let openWith = try XCTUnwrap(actions.last).resolvedRequest { _ in
+            XCTFail("Open With App should not reclassify its target")
+            return true
+        }
+        XCTAssertEqual(openWith.selectedURLs, [package])
+
+        let windowMenu = try XCTUnwrap(renderer.build(
+            .contextualMenuForItems, targetedURL: package, selectedURLs: [package], snapshot: snapshot, action: action
+        ))
+        actions.removeAll()
+        let windowTag = try XCTUnwrap(windowMenu.items.first?.tag)
+        renderer.perform(tag: windowTag, writeToPasteboard: { _ in XCTFail("Unexpected clipboard write") },
+                         dispatch: { actions.append($0) })
+        let windowScript = try XCTUnwrap(actions.first).resolvedRequest { _ in
+            XCTFail("Finder Window actions should use the menu snapshot metadata")
+            return true
+        }
+        XCTAssertEqual(windowScript.containerURL, parent)
+        XCTAssertEqual(windowScript.selectedItemMetadata, [.init(isDirectory: true, isPackage: false)])
     }
 
     func testSidebarIconsArePreparedEvenWhenFinderWindowReachesIconBudget() throws {

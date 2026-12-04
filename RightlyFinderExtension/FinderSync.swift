@@ -131,10 +131,11 @@ final class FinderSync: FIFinderSync {
         return directories
     }
 
-    private func sendToHelper(_ request: ActionExecutionRequest) {
+    private func sendToHelper(_ action: FinderMenu.HelperAction) {
         let logger = logger
-        Task(priority: .userInitiated) {
+        Task.detached(priority: .userInitiated) {
             do {
+                let request = action.resolvedRequest()
                 _ = try await ActionHelperClient().execute(request)
             } catch {
                 logger.error("Action Helper transport failed: \(error.localizedDescription, privacy: .private)")
