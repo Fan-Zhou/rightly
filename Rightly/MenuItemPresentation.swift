@@ -29,6 +29,12 @@ private func localizedMenuTitle(_ key: String) -> String {
     Bundle.main.localizedString(forKey: key, value: nil, table: "FinderMenu")
 }
 
+extension ResolvedMenuTitle {
+    var displayString: String {
+        render(localize: localizedMenuTitle)
+    }
+}
+
 extension ActionDefinition {
     var targetApp: AppReference? {
         switch self {

@@ -35,24 +35,32 @@ extension SelectionContextRule {
     }
 
     func matches(_ context: SelectionContext) -> Bool {
+        mismatch(for: context) == nil
+    }
+
+    func mismatch(for context: SelectionContext) -> SelectionContextMismatch? {
         let items = context.selectedItems
-        guard !items.isEmpty else { return targetKinds.contains(.background) }
+        guard !items.isEmpty else { return targetKinds.contains(.background) ? nil : .targetKind }
 
         switch selectionCount {
         case .single where items.count != 1, .multiple where items.count < 2:
-            return false
+            return .selectionCount
         default: break
         }
 
         if fileExtensions.isEmpty {
-            return items.allSatisfy { targetKinds.contains($0.targetKind) }
+            return items.allSatisfy { targetKinds.contains($0.targetKind) } ? nil : .targetKind
+        }
+
+        guard items.allSatisfy({ $0.targetKind == .file && targetKinds.contains(.file) }) else {
+            return .targetKind
         }
 
         let allowedExtensions = Set(fileExtensions.map(Self.normalizeFileExtension))
-        return items.allSatisfy { item in
-            let kind = item.targetKind
-            return kind == .file && targetKinds.contains(kind) && !item.fileExtension.isEmpty
+        let extensionsMatch = items.allSatisfy { item in
+            !item.fileExtension.isEmpty
                 && allowedExtensions.contains(Self.normalizeFileExtension(item.fileExtension))
         }
+        return extensionsMatch ? nil : .fileExtension
     }
 }

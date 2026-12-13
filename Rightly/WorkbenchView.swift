@@ -4,7 +4,7 @@ import SwiftUI
 
 struct WorkbenchView: View {
     private enum Page: CaseIterable, Identifiable {
-        case menu, templates, general
+        case menu, templates, extensions, general
 
         var id: Self { self }
 
@@ -12,6 +12,7 @@ struct WorkbenchView: View {
             switch self {
             case .menu: .init("workbench.menu", defaultValue: "Menu Layout")
             case .templates: .init("workbench.templates", defaultValue: "File Templates")
+            case .extensions: .init("workbench.extensions", defaultValue: "Finder Extensions")
             case .general: .init("workbench.general", defaultValue: "General & Status")
             }
         }
@@ -20,12 +21,15 @@ struct WorkbenchView: View {
             switch self {
             case .menu: "list.bullet.indent"
             case .templates: "doc.on.doc"
+            case .extensions: "puzzlepiece.extension"
             case .general: "gearshape"
             }
         }
     }
 
     @ObservedObject var model: HostWorkbenchModel
+    @StateObject private var extensionsModel = SystemFinderExtensionsModel()
+    @AppStorage("workbench.showMenuPreview") private var showMenuPreview = false
     @State private var page: Page? = .menu
     @State private var menuSurface: MenuSurface = .finderWindow
     @State private var selectedMenuItemIDs: [MenuSurface: String] = [:]
@@ -59,20 +63,53 @@ struct WorkbenchView: View {
                 case .menu:
                     HSplitView {
                         MenuLayoutView(model: model, surface: $menuSurface, selection: selectedMenuItemID)
-                            .frame(minWidth: 260, maxHeight: .infinity)
+                            .frame(minWidth: 240, maxHeight: .infinity)
                         MenuInspectorView(model: model, surface: menuSurface, selection: selectedMenuItemIDs[menuSurface]) {
                             page = .templates
                         }
-                        .frame(minWidth: 280, idealWidth: 330, maxHeight: .infinity)
+                        .frame(minWidth: 260, idealWidth: 320, maxHeight: .infinity)
+                        if showMenuPreview {
+                            MenuPreviewView(
+                                model: model,
+                                surface: menuSurface,
+                                selectedMenuItemID: selectedMenuItemIDs[menuSurface]
+                            ) { itemID in
+                                selectedMenuItemIDs[menuSurface] = itemID
+                            }
+                            .frame(minWidth: 250, idealWidth: 280, maxHeight: .infinity)
+                        }
                     }
                 case .templates:
                     FileTemplatesView(model: model)
+                case .extensions:
+                    SystemFinderExtensionsView(
+                        extensionsModel: extensionsModel,
+                        diagnostics: model.diagnostics
+                    ) {
+                        page = .general
+                    }
                 case .general:
                     GeneralStatusView(model: model, diagnostics: model.diagnostics)
                 }
             }
             .navigationTitle(Text((page ?? .menu).title))
             .toolbar {
+                if (page ?? .menu) == .menu {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            showMenuPreview.toggle()
+                        } label: {
+                            Label {
+                                Text(.init("workbench.preview", defaultValue: "Preview"))
+                            } icon: {
+                                Image(systemName: showMenuPreview ? "sidebar.right" : "eye")
+                            }
+                        }
+                        .keyboardShortcut("p", modifiers: [.command, .option])
+                        .accessibilityLabel(Text(.init("workbench.preview", defaultValue: "Preview")))
+                        .help(Text(.init("workbench.preview.help", defaultValue: "Toggle live context menu preview (⌥⌘P)")))
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     FinderStatusToolbarButton(diagnostics: model.diagnostics) {
                         page = .general
